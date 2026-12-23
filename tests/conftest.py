@@ -158,3 +158,17 @@ def make_assignment(db_session):
         return assignment
 
     return _make
+
+
+@pytest.fixture()
+def login(client):
+    """POST the real login form. Returns the raw (non-followed) response."""
+
+    def _login(user, password="0000", remember=False, next_url=None):
+        data = {"employee_id": user.employee_id, "password": password}
+        if remember:
+            data["remember"] = "y"
+        query = f"?next={next_url}" if next_url else ""
+        return client.post(f"/auth/login{query}", data=data, follow_redirects=False)
+
+    return _login

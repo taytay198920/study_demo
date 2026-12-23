@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-5 col-lg-4">
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <h1 class="h4 mb-1 text-center">Test Management System</h1>
+        <p class="text-secondary text-center mb-4">Sign in with your employee ID</p>
+        <form method="post" novalidate>
+          {{ form.hidden_tag() }}
+          <div class="mb-3">
+            {{ form.employee_id.label(class="form-label") }}
+            {{ form.employee_id(class="form-control" + (" is-invalid" if form.employee_id.errors else "")) }}
+            {% for error in form.employee_id.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="mb-3">
+            {{ form.password.label(class="form-label") }}
+            {{ form.password(class="form-control" + (" is-invalid" if form.password.errors else "")) }}
+            {% for error in form.password.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="form-check mb-3">
+            {{ form.remember(class="form-check-input", id="remember") }}
+            <label class="form-check-label" for="remember">Remember me</label>
+            <div class="form-text">Only check this on your own device.</div>
+          </div>
+          {{ form.submit(class="btn btn-primary w-100") }}
+        </form>
+        <p class="text-center mt-3 mb-0">
+          <a href="{{ url_for('auth.forgot_password') }}">Forgot password?</a>
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

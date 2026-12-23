@@ -115,4 +115,8 @@ def create_app(config_name: str = "dev", overrides: Mapping[str, Any] | None = N
     _register_template_globals(app)
     _register_blueprints(app)
     _register_error_handlers(app)
+
+    from .blueprints.auth.hooks import register_auth_hooks
+
+    register_auth_hooks(app)
     return app
