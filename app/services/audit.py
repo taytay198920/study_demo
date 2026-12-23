@@ -31,3 +31,19 @@ def record(
     )
     db.session.add(entry)
     return entry
+
+
+def list_logs(*, action: str | None = None, actor_id: int | None = None,
+              page: int = 1, per_page: int = 30):
+    stmt = db.select(AuditLog)
+    if action:
+        stmt = stmt.where(AuditLog.action == action)
+    if actor_id:
+        stmt = stmt.where(AuditLog.actor_id == actor_id)
+    stmt = stmt.order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+    return db.paginate(stmt, page=page, per_page=per_page, error_out=False)
+
+
+def distinct_actions() -> list[str]:
+    stmt = db.select(AuditLog.action).distinct().order_by(AuditLog.action)
+    return [row[0] for row in db.session.execute(stmt).all()]

@@ -44,11 +44,17 @@ def test_navbar_is_role_aware(client, logged):
     assert ">Groups<" not in dri_html
 
 
-def test_admin_nav_omits_unregistered_endpoints(client, logged):
+def test_admin_nav_lists_registered_endpoints_only(client, logged):
+    """nav_items() filters by what is actually registered, so links appear as tasks land.
+
+    Task 7: nothing registered. Task 9 adds Groups. Task 10 adds Users.
+    Task 11 adds Audit. Phase 2 will add All Tasks.
+    """
     logged(role=Role.ADMIN, name_en="Admin", employee_id="a1")
     html = client.get("/admin/").get_data(as_text=True)
-    assert ">Audit<" not in html  # Task 11 registers admin.audit
     assert "Welcome, Admin" in html
+    assert ">Groups<" in html and ">Users<" in html and ">Audit<" in html
+    assert ">All Tasks<" not in html  # admin.tasks arrives in Phase 2
 
 
 def test_every_navbar_link_resolves(app, client, logged):
