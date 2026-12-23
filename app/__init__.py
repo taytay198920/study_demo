@@ -129,6 +129,8 @@ def create_app(config_name: str = "dev", overrides: Mapping[str, Any] | None = N
     _register_error_handlers(app)
 
     from .blueprints.auth.hooks import register_auth_hooks
+    from .cli import register_cli
 
     register_auth_hooks(app)
+    register_cli(app)
     return app
