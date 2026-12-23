@@ -5919,8 +5919,12 @@ def test_deleted_users_hidden_by_default_and_restorable(admin_client, make_user,
     group = make_group(name="A")
     user = make_user(employee_id="1001", name_en="Loren", group=group, must_change_password=False)
     db_session.commit()
+    # follow_redirects=True so the "Loren was deactivated" flash is consumed by
+    # this response; otherwise the next GET renders it and the name assertion
+    # below would match the flash instead of the (correctly hidden) table row.
     admin_client.post(f"/admin/users/{user.id}/delete",
-                      data={"confirm_employee_id": "1001", "unfinished": "unassign"})
+                      data={"confirm_employee_id": "1001", "unfinished": "unassign"},
+                      follow_redirects=True)
 
     assert "Loren" not in admin_client.get("/admin/users").get_data(as_text=True)
     deleted_html = admin_client.get("/admin/users?status=deleted").get_data(as_text=True)
@@ -6801,8 +6805,10 @@ def test_audit_page_filters_by_action(admin_client, db_session):
     record("group.deleted", entity_type="group", entity_id=2)
     db_session.commit()
     html = admin_client.get("/admin/audit?action=group.deleted").get_data(as_text=True)
-    assert "group.deleted" in html
-    assert "user.created" not in html
+    # The filter <select> lists every action, so assert on the rendered table rows
+    # (wrapped in <code>) rather than on bare substrings.
+    assert "<code>group.deleted</code>" in html
+    assert "<code>user.created</code>" not in html
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
