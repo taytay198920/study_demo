@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ "Edit user" if user else "New user" }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-6">
+    <div class="card shadow-sm">
+      <div class="card-header bg-body">{{ "Edit user" if user else "New user" }}</div>
+      <div class="card-body">
+        {% if user %}
+          <p class="text-secondary small mb-3">
+            Employee ID <span class="font-monospace">{{ user.employee_id }}</span> cannot be changed.
+          </p>
+        {% else %}
+          <div class="alert alert-info py-2">
+            The initial password is <strong>0000</strong>. The user must change it at first login.
+          </div>
+        {% endif %}
+        <form method="post" novalidate>
+          {{ form.hidden_tag() }}
+          {% if not user %}
+          <div class="mb-3">
+            {{ form.employee_id.label(class="form-label") }}
+            {{ form.employee_id(class="form-control" + (" is-invalid" if form.employee_id.errors else "")) }}
+            {% for error in form.employee_id.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}
+          </div>
+          {% endif %}
+          <div class="mb-3">
+            {{ form.name_en.label(class="form-label") }}
+            {{ form.name_en(class="form-control" + (" is-invalid" if form.name_en.errors else "")) }}
+            {% for error in form.name_en.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="row g-2">
+            <div class="col-sm-6 mb-3">{{ form.role.label(class="form-label") }}{{ form.role(class="form-select") }}</div>
+            <div class="col-sm-6 mb-3">{{ form.group_id.label(class="form-label") }}{{ form.group_id(class="form-select") }}</div>
+          </div>
+          {% if form.is_active is defined %}
+          <div class="form-check form-switch mb-3">
+            {{ form.is_active(class="form-check-input", id="is_active") }}
+            <label class="form-check-label" for="is_active">Active (can log in)</label>
+          </div>
+          {% endif %}
+          <div class="d-flex gap-2">
+            {{ form.submit() }}
+            <a class="btn btn-outline-secondary" href="{{ url_for('admin.users') }}">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

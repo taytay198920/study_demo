@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "partials/_avatar.html" import avatar %}
+{% block title %}Delete user{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-7">
+    <div class="card shadow-sm border-danger-subtle">
+      <div class="card-header bg-body d-flex align-items-center gap-2">
+        {{ avatar(user, 32) }}<span class="fw-semibold">Deactivate {{ user.name_en }}</span>
+      </div>
+      <div class="card-body">
+        {% if blockers %}
+          <div class="alert alert-danger">{{ blockers | join(' ') }}</div>
+          <a class="btn btn-outline-secondary" href="{{ url_for('admin.users') }}">Back to users</a>
+        {% else %}
+          <p class="text-secondary">This user will be deactivated. Historical test records are kept.</p>
+          <ul class="small text-secondary mb-3">
+            <li>Executed cases on record: <strong>{{ counts.assignments }}</strong></li>
+            <li>Tasks involved: <strong>{{ counts.tasks }}</strong></li>
+          </ul>
+          <form method="post" novalidate>
+            {{ form.hidden_tag() }}
+            <fieldset class="mb-3">
+              <legend class="form-label h6">{{ form.unfinished.label.text }}</legend>
+              {% for subfield in form.unfinished %}
+                <div class="form-check">
+                  {{ subfield(class="form-check-input") }}
+                  <label class="form-check-label" for="{{ subfield.id }}">{{ subfield.label.text }}</label>
+                </div>
+              {% endfor %}
+            </fieldset>
+            <div class="mb-3" id="reassign-wrapper">
+              {{ form.reassign_to.label(class="form-label") }}
+              {{ form.reassign_to(class="form-select") }}
+            </div>
+            <div class="mb-3">
+              {{ form.confirm_employee_id.label(class="form-label") }}
+              {{ form.confirm_employee_id(class="form-control", placeholder=user.employee_id) }}
+            </div>
+            <div class="d-flex gap-2">
+              {{ form.submit() }}
+              <a class="btn btn-outline-secondary" href="{{ url_for('admin.users') }}">Cancel</a>
+            </div>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  (function () {
+    var wrapper = document.getElementById("reassign-wrapper");
+    if (!wrapper) { return; }
+    function sync() {
+      var checked = document.querySelector('input[name="unfinished"]:checked');
+      wrapper.hidden = !checked || checked.value !== "reassign";
+    }
+    document.querySelectorAll('input[name="unfinished"]').forEach(function (radio) {
+      radio.addEventListener("change", sync);
+    });
+    sync();
+  })();
+</script>
+{% endblock %}
