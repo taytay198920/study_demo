@@ -2238,8 +2238,9 @@ def test_must_change_password_redirects_to_change_required(client, login, make_u
 def test_remember_me_sets_permanent_session_and_cookie(client, login, make_user, db_session):
     user = _member(make_user, db_session, employee_id="m7")
     resp = login(user, password="secret123", remember=True)
+    # Flask-Login's default REMEMBER_COOKIE_NAME is "remember_token" (no underscore).
     cookies = resp.headers.getlist("Set-Cookie")
-    assert any("_remember_token=" in c for c in cookies)
+    assert any(c.startswith("remember_token=") for c in cookies)
     with client.session_transaction() as session:
         assert session.get("idle_exempt") is True
         assert session.get("_user_id") == user.get_id()
@@ -2248,7 +2249,7 @@ def test_remember_me_sets_permanent_session_and_cookie(client, login, make_user,
 def test_without_remember_me_no_cookie_and_no_idle_exemption(client, login, make_user, db_session):
     user = _member(make_user, db_session, employee_id="m8")
     resp = login(user, password="secret123")
-    assert not any("_remember_token=" in c for c in resp.headers.getlist("Set-Cookie"))
+    assert not any(c.startswith("remember_token=") for c in resp.headers.getlist("Set-Cookie"))
     with client.session_transaction() as session:
         assert not session.get("idle_exempt")
         assert session.get("last_activity")
@@ -2263,6 +2264,9 @@ def test_next_parameter_is_sanitised(client, make_user, db_session):
     assert resp.status_code == 302
     assert resp.headers["Location"].rstrip("/").endswith("/member")
 
+    # Log out first: an already-authenticated client is redirected home before
+    # the form is even parsed, which would mask the next= handling.
+    client.post("/auth/logout")
     resp = client.post(
         "/auth/login?next=/profile",
         data={"employee_id": user.employee_id, "password": "secret123"},
@@ -2589,6 +2593,12 @@ git commit -m "feat: add login with remember me, idle timeout and logout"
 ---
 
 ## Task 6: Forced password change, security question and self-service reset
+
+> **Coupled with Task 5 — commit them together.** `login()` redirects to `auth.change_required` when `must_change_password` is set, so a Task-5-only tree raises `BuildError` in `test_must_change_password_redirects_to_change_required`. Likewise the `Forgot password?` link must not be added to `login.html` before `auth.forgot_password` exists. Verified during execution: implement both tasks, then make a single commit.
+
+> **LocalProxy trap (found during execution).** Never pass `current_user` straight into `login_user()`; Flask-Login stores the argument in `g._login_user`, and storing the proxy makes every later `current_user` access recurse (`RecursionError` in `werkzeug/local.py`). Always resolve first: `user = current_user._get_current_object()`.
+
+> **Remember-cookie name (found during execution).** Flask-Login's default `REMEMBER_COOKIE_NAME` is `remember_token` — no leading underscore. Assert on `remember_token=` in tests.
 
 **Files:**
 - Create: `app/templates/auth/change_required.html`, `app/templates/auth/forgot_password.html`, `app/templates/auth/forgot_reset.html`
@@ -2942,7 +2952,10 @@ def _resolve_question(form: ChangeRequiredForm) -> tuple[str | None, str | None]
 @auth_bp.route("/change-required", methods=["GET", "POST"])
 @login_required
 def change_required():
-    user = current_user
+    # Resolve the LocalProxy to a real User: login_user() stores its argument in
+    # g._login_user, and storing the proxy would make every later current_user
+    # access recurse into itself.
+    user = current_user._get_current_object()
     if not user.must_change_password:
         return redirect(home_url(user))
 
