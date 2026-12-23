@@ -525,7 +525,7 @@ Completed  : completed 数 = 总数 且 总数 > 0
 **UI 一致性**
 - 全部英文文案，集中放在模板与 `app/utils/labels.py`（枚举 → 展示名映射：`pass→Pass`、`blocked→Blocked`、`na→N/A` 等），避免散落硬编码。
 - 颜色语义：Pass 绿 `#198754`、Fail 红 `#dc3545`、Blocked 橙 `#fd7e14`、N/A 灰 `#6c757d`、逾期红、临期橙。
-- 图标只用本地 `static/icons/icons/*.svg`。
+- 图标：优先使用已本地化的 **Bootstrap Icons 图标字体** `static/icons/font/bootstrap-icons.min.css`（woff/woff2 均在仓库内，`<i class="bi bi-…">` 即可，离线可用）；需要内联 SVG 时用 `static/icons/icons/*.svg`。禁止任何 CDN 引用。
 
 ---
 
