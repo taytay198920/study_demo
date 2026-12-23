@@ -1,0 +1,38 @@
+/* App-owned styles. Bootstrap stays untouched; no external fonts or CDNs. */
+:root {
+  --tms-pass: #198754;
+  --tms-fail: #dc3545;
+  --tms-blocked: #fd7e14;
+  --tms-na: #6c757d;
+}
+
+.app-avatar {
+  object-fit: cover;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.avatar-initials {
+  background-color: #0d6efd;
+  color: #fff;
+  font-weight: 600;
+  line-height: 1;
+  user-select: none;
+}
+
+.avatar-lg { width: 96px; height: 96px; font-size: 2rem; }
+.avatar-md { width: 40px; height: 40px; font-size: 1rem; }
+.avatar-sm { width: 32px; height: 32px; font-size: 0.8rem; }
+
+.table-schedule-test {
+  max-width: 420px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.row-overdue { border-left: 3px solid var(--tms-fail) !important; }
+.badge-pass { background-color: var(--tms-pass); }
+.badge-fail { background-color: var(--tms-fail); }
+.badge-blocked { background-color: var(--tms-blocked); }
+.badge-na { background-color: var(--tms-na); }
+
+.empty-state { padding: 3rem 1rem; text-align: center; color: #6c757d; }

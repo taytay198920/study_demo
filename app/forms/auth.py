@@ -2,12 +2,7 @@ from flask_wtf import FlaskForm
 from wtforms import BooleanField, PasswordField, SelectField, StringField, SubmitField
 from wtforms.validators import DataRequired, EqualTo, Length, Optional
 
-from app.utils.labels import (
-    ANSWER_MIN_LENGTH,
-    CUSTOM_QUESTION_SENTINEL,
-    PASSWORD_MIN_LENGTH,
-    SECURITY_QUESTIONS,
-)
+from app.utils.labels import ANSWER_MIN_LENGTH, CUSTOM_QUESTION_SENTINEL, SECURITY_QUESTIONS
 
 
 def security_question_choices() -> list[tuple[str, str]]:
@@ -32,7 +27,9 @@ class LoginForm(FlaskForm):
 class ChangeRequiredForm(FlaskForm):
     new_password = PasswordField(
         "New Password",
-        validators=[DataRequired(), Length(min=PASSWORD_MIN_LENGTH, max=128)],
+        # Length policy lives in services.security.password_problems so the message
+        # users see is specific ("must not be the default password 0000").
+        validators=[DataRequired()],
         render_kw={"autocomplete": "new-password"},
     )
     confirm_password = PasswordField(
@@ -67,7 +64,9 @@ class ForgotResetForm(FlaskForm):
     )
     new_password = PasswordField(
         "New Password",
-        validators=[DataRequired(), Length(min=PASSWORD_MIN_LENGTH, max=128)],
+        # Length policy lives in services.security.password_problems so the message
+        # users see is specific ("must not be the default password 0000").
+        validators=[DataRequired()],
         render_kw={"autocomplete": "new-password"},
     )
     confirm_password = PasswordField(

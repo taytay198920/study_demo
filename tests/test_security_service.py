@@ -45,3 +45,9 @@ def test_password_problems_rejects_weak_values():
 
 def test_password_problems_accepts_strong_value():
     assert password_problems("Str0ng-pass", employee_id="12345", name_en="Loren") == []
+
+
+def test_password_problems_rejects_overlong_value():
+    problems = password_problems("a" * 129, employee_id="12345", name_en="Loren")
+    assert any("128 characters or fewer" in p for p in problems)
+    assert password_problems("a" * 128, employee_id="12345", name_en="Loren") == []

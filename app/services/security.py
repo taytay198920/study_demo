@@ -6,7 +6,7 @@ import re
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from app.utils.labels import DEFAULT_PASSWORD, PASSWORD_MIN_LENGTH
+from app.utils.labels import DEFAULT_PASSWORD, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH
 
 _HASH_METHOD = "pbkdf2:sha256"
 _SALT_LENGTH = 16
@@ -49,6 +49,8 @@ def password_problems(
     value = raw or ""
     if len(value) < PASSWORD_MIN_LENGTH:
         problems.append(f"Password must be at least {PASSWORD_MIN_LENGTH} characters.")
+    if len(value) > PASSWORD_MAX_LENGTH:
+        problems.append(f"Password must be {PASSWORD_MAX_LENGTH} characters or fewer.")
     if value == DEFAULT_PASSWORD:
         problems.append("Password must not be the default password 0000.")
     if employee_id and value.lower() == str(employee_id).strip().lower():

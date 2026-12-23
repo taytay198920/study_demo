@@ -1,3 +1,24 @@
 {% extends "base.html" %}
 {% block title %}Home{% endblock %}
-{% block content %}<h1 class="h3">Home</h1><p class="text-secondary">This page is intentionally blank in v1.</p>{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card shadow-sm">
+      <div class="card-body p-4 d-flex align-items-center gap-3">
+        {% from "partials/_avatar.html" import avatar %}
+        {{ avatar(current_user, 40, "avatar-md") }}
+        <div>
+          <h1 class="h5 mb-1">Welcome, {{ current_user.name_en }}</h1>
+          <p class="text-secondary mb-0">Your test tasks are under &ldquo;My Tasks&rdquo;.</p>
+        </div>
+      </div>
+    </div>
+    <div class="card shadow-sm mt-3 border-0">
+      <div class="card-body">
+        {% from "partials/_empty.html" import empty_state %}
+        {{ empty_state("Coming soon", "This area is intentionally blank in v1 and will be upgraded later.", "stars") }}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

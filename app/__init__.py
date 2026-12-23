@@ -59,6 +59,7 @@ def _configure_logging(app: Flask) -> None:
 def _register_blueprints(app: Flask) -> None:
     from .blueprints.auth import auth_bp
     from .blueprints.health import health_bp
+    from .blueprints.profile import profile_bp
     from .blueprints.roles import admin_bp, dri_bp, member_bp
 
     app.register_blueprint(health_bp)
@@ -66,6 +67,7 @@ def _register_blueprints(app: Flask) -> None:
     app.register_blueprint(admin_bp)
     app.register_blueprint(dri_bp)
     app.register_blueprint(member_bp)
+    app.register_blueprint(profile_bp)
 
 
 def _register_error_handlers(app: Flask) -> None:
@@ -84,10 +86,18 @@ def _register_error_handlers(app: Flask) -> None:
         return render_template("errors/500.html"), 500
 
 
-def _register_template_globals(app: Flask) -> None:
-    from .utils.web import home_url
+def _register_template_helpers(app: Flask) -> None:
+    from .utils.labels import CASE_RESULT_LABELS, CASE_STATUS_LABELS, ROLE_LABELS, TASK_STATUS_LABELS
+    from .utils.timeutil import fmt_date, fmt_dt
+    from .utils.web import home_url, nav_items
 
-    app.jinja_env.globals["home_url"] = home_url
+    app.jinja_env.globals.update(home_url=home_url, nav_items=nav_items, fmt_dt=fmt_dt, fmt_date=fmt_date)
+    app.jinja_env.filters.update(
+        result_label=lambda value: CASE_RESULT_LABELS.get(value, value or ""),
+        case_status_label=lambda value: CASE_STATUS_LABELS.get(value, value or ""),
+        task_status_label=lambda value: TASK_STATUS_LABELS.get(value, value or ""),
+        role_label=lambda value: ROLE_LABELS.get(value, value or ""),
+    )
 
 
 def create_app(config_name: str = "dev", overrides: Mapping[str, Any] | None = None) -> Flask:
@@ -112,7 +122,7 @@ def create_app(config_name: str = "dev", overrides: Mapping[str, Any] | None = N
 
     from . import models  # noqa: F401  (registers mappers for Alembic/create_all)
 
-    _register_template_globals(app)
+    _register_template_helpers(app)
     _register_blueprints(app)
     _register_error_handlers(app)
 
