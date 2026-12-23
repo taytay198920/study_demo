@@ -21,7 +21,10 @@ def app(tmp_path):
         _db.create_all()
         yield application
         _db.session.remove()
-        _db.drop_all()
+        # No drop_all(): groups.dri_id uses use_alter=True, so the users<->groups FK
+        # cycle makes DROP TABLE users fail under PRAGMA foreign_keys=ON. Each test
+        # already gets its own throwaway sqlite file via tmp_path, so teardown only
+        # needs to return the session to the pool.
 
 
 @pytest.fixture()
@@ -34,3 +37,113 @@ def db_session(app):
 @pytest.fixture()
 def client(app):
     return app.test_client()
+
+
+@pytest.fixture()
+def make_group(db_session):
+    from app.models import Group
+
+    def _make(name="Docking", description=None, dri=None):
+        group = Group(name=name, description=description)
+        db_session.add(group)
+        db_session.flush()
+        if dri is not None:
+            group.dri_id = dri.id
+            db_session.flush()
+        return group
+
+    return _make
+
+
+@pytest.fixture()
+def make_user(db_session):
+    from app.models import User
+    from app.utils.labels import Role
+
+    def _make(
+        employee_id="1001",
+        name_en="Loren",
+        role=Role.MEMBER,
+        group=None,
+        password="0000",
+        must_change_password=True,
+        **kwargs,
+    ):
+        user = User(
+            employee_id=employee_id,
+            name_en=name_en,
+            role=role,
+            group_id=group.id if group is not None else None,
+            must_change_password=must_change_password,
+            **kwargs,
+        )
+        user.set_password(password)
+        db_session.add(user)
+        db_session.flush()
+        return user
+
+    return _make
+
+
+@pytest.fixture()
+def make_task(db_session):
+    """Task.created_by is NOT NULL, so every call must pass creator=."""
+    from app.models import Task
+    from app.utils.labels import TaskStatus
+
+    def _make(group, creator, title="Round 1", status=TaskStatus.DRAFT, tags=None, due_date=None):
+        task = Task(
+            title=title,
+            group_id=group.id,
+            created_by=creator.id,
+            status=status,
+            due_date=due_date,
+        )
+        if tags:
+            task.tags = list(tags)
+        db_session.add(task)
+        db_session.flush()
+        return task
+
+    return _make
+
+
+@pytest.fixture()
+def make_case(db_session):
+    from app.models import TestCase
+
+    def _make(task, row_no=1, unit="X1:BIO", schedule_test="r1(...)", tstt_estimate=99, **kwargs):
+        case = TestCase(
+            task_id=task.id,
+            row_no=row_no,
+            unit=unit,
+            schedule_test=schedule_test,
+            tstt_estimate=tstt_estimate,
+            **kwargs,
+        )
+        db_session.add(case)
+        db_session.flush()
+        return case
+
+    return _make
+
+
+@pytest.fixture()
+def make_assignment(db_session):
+    from app.models import Assignment
+    from app.utils.labels import CaseStatus
+
+    def _make(task, case, assignee=None, status=CaseStatus.PENDING, result=None, **kwargs):
+        assignment = Assignment(
+            task_id=task.id,
+            test_case_id=case.id,
+            assignee_id=assignee.id if assignee is not None else None,
+            status=status,
+            result=result,
+            **kwargs,
+        )
+        db_session.add(assignment)
+        db_session.flush()
+        return assignment
+
+    return _make
