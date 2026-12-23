@@ -247,12 +247,28 @@ def app(tmp_path):
             "REPORT_TEMPLATE_PATH": tmp_path / "assets" / "report_template.numbers",
         },
     )
+    # Flask-Login caches the resolved user on `g` (flask_login/utils.py:_get_user),
+    # and `g` belongs to the *app* context, not the request context. This fixture
+    # keeps one app context open for the whole test, so nested test-client requests
+    # would otherwise all see the first user that was loaded. Clearing the cache on
+    # every request keeps `current_user` honest. Test-support code only.
+    from flask import g
+
+    @application.before_request
+    def _reset_flask_login_cache():
+        g.pop("_login_user", None)
+
     with application.app_context():
         _db.create_all()
         yield application
         _db.session.remove()
-        _db.drop_all()
+        # No drop_all(): groups.dri_id uses use_alter=True, so the users<->groups FK
+        # cycle makes DROP TABLE users fail under PRAGMA foreign_keys=ON. Each test
+        # already gets its own throwaway sqlite file via tmp_path, so teardown only
+        # needs to return the session to the pool.
 
+
+> **Test-harness gotcha (found while executing Task 4).** `flask_login.utils._get_user()` caches the resolved user in `g._login_user`, and `g` is scoped to the *app* context. Because the `app` fixture holds one app context open for the whole test, every nested test-client request would reuse the first user it saw — so a second `logged_in(other_user)` client still appeared as the first user and role guards silently passed. The `before_request` hook above clears that cache per request. Keep it; without it, `tests/test_rbac.py` fails with `assert 200 == 403`.
 
 @pytest.fixture()
 def db_session(app):
@@ -1520,29 +1536,23 @@ Then **hand-check** `migrations/versions/*_baseline_schema.py`:
 
 1. It must contain `op.create_table` for `users`, `groups`, `tags`, `tasks`, `task_tags`, `test_cases`, `import_batches`, `assignments`, `audit_logs`.
 2. `groups.dri_id` must be created with `sa.ForeignKeyConstraint([...], ['users.id'], use_alter=True, name='fk_groups_dri_id')` (or an equivalent `op.create_foreign_key` after both tables exist). If Alembic emitted it inline and `db upgrade` fails with a circular-dependency error, move it to a `op.create_foreign_key("fk_groups_dri_id", "groups", "users", ["dri_id"], ["id"])` line at the **end** of `upgrade()`.
-3. **Alembic does not autogenerate partial indexes.** If the revision lacks `uq_users_employee_id_active`, append to `upgrade()` (and a matching `drop_index` in `downgrade()`):
+3. **Partial index** — verified on alembic 1.20.1: autogenerate *does* emit it, inside the `batch_alter_table("users")` block:
 
 ```python
-    op.create_index(
-        "uq_users_employee_id_active",
-        "users",
-        ["employee_id"],
-        unique=True,
-        sqlite_where=sa.text("deleted_at IS NULL"),
-    )
+        batch_op.create_index('uq_users_employee_id_active', ['employee_id'], unique=True,
+                              sqlite_where=sa.text('deleted_at IS NULL'),
+                              postgresql_where=sa.text('deleted_at IS NULL'))
 ```
 
-Then apply it to a scratch database and inspect:
+If your alembic version omits the `*_where` kwargs, add them by hand (a plain unique index would break employee-ID reuse after a soft delete). Then apply it and inspect:
 
 ```bash
-TMS_DATABASE_URL=sqlite:////tmp/tms_migrate_check.db .venv/bin/flask --app run.py db upgrade
-sqlite3 /tmp/tms_migrate_check.db ".schema users" | grep -A1 employee_id
-sqlite3 /tmp/tms_migrate_check.db "SELECT name, sql FROM sqlite_master WHERE name='uq_users_employee_id_active';"
+.venv/bin/flask --app run.py db upgrade          # DevConfig -> instance/app.db (disposable in Phase 1)
+sqlite3 instance/app.db "SELECT sql FROM sqlite_master WHERE name='uq_users_employee_id_active';"
+sqlite3 instance/app.db "PRAGMA foreign_key_list('groups');"
 ```
 
-Expected: the index row is returned and its SQL contains `WHERE deleted_at IS NULL`.
-
-> If `TMS_DATABASE_URL` support is not yet wired, run the check with `TMS_CONFIG=dev` against `instance/app.db` instead — that database is disposable during Phase 1.
+Expected (verified): `CREATE UNIQUE INDEX uq_users_employee_id_active ON users (employee_id) WHERE deleted_at IS NULL`, plus a `groups.dri_id -> users.id` foreign key. Then prove the behaviour: insert two active rows with the same `employee_id` (second must fail with `UNIQUE constraint failed`), soft-delete the first, insert the same `employee_id` again (must succeed). A ready-made script for this is in the task log of the first execution run.
 
 - [ ] **Step 12: Commit**
 
@@ -1920,26 +1930,27 @@ from flask import Blueprint, render_template
 from app.utils.decorators import dri_or_admin, roles_required
 from app.utils.labels import Role
 
-# strict_slashes=False makes /admin and /admin/ both resolve, so url_for() output
-# stays stable when Task 9 moves these blueprints into their own packages.
-admin_bp = Blueprint("admin", __name__, url_prefix="/admin", strict_slashes=False)
-dri_bp = Blueprint("dri", __name__, url_prefix="/dri", strict_slashes=False)
-member_bp = Blueprint("member", __name__, url_prefix="/member", strict_slashes=False)
+# Blueprint() takes no strict_slashes argument (verified on Flask 3.1.3: passing it
+# raises TypeError). The option belongs on each rule, so both /admin and /admin/
+# resolve while url_for() keeps emitting the stable "/admin".
+admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
+dri_bp = Blueprint("dri", __name__, url_prefix="/dri")
+member_bp = Blueprint("member", __name__, url_prefix="/member")
 
 
-@admin_bp.get("")
+@admin_bp.get("", strict_slashes=False)
 @roles_required(Role.ADMIN)
 def home():
     return render_template("admin/home.html")
 
 
-@dri_bp.get("")
+@dri_bp.get("", strict_slashes=False)
 @dri_or_admin
 def home():
     return render_template("dri/home.html")
 
 
-@member_bp.get("")
+@member_bp.get("", strict_slashes=False)
 @roles_required(Role.ADMIN, Role.DRI, Role.MEMBER)
 def home():
     return render_template("member/home.html")
@@ -5134,7 +5145,7 @@ from app.utils.decorators import roles_required
 from app.utils.labels import Role
 
 
-@admin_bp.get("")
+@admin_bp.get("", strict_slashes=False)
 @roles_required(Role.ADMIN)
 def home():
     return render_template("admin/home.html")
@@ -5152,7 +5163,7 @@ from app.utils.decorators import dri_or_admin
 dri_bp = Blueprint("dri", __name__, url_prefix="/dri")
 
 
-@dri_bp.get("")
+@dri_bp.get("", strict_slashes=False)
 @dri_or_admin
 def home():
     return render_template("dri/home.html")
@@ -5172,7 +5183,7 @@ from app.utils.labels import Role
 member_bp = Blueprint("member", __name__, url_prefix="/member")
 
 
-@member_bp.get("")
+@member_bp.get("", strict_slashes=False)
 @roles_required(Role.ADMIN, Role.DRI, Role.MEMBER)
 def home():
     return render_template("member/home.html")
@@ -5197,7 +5208,7 @@ def _register_blueprints(app: Flask) -> None:
     app.register_blueprint(profile_bp)
 ```
 
-> `@admin_bp.get("")` with `url_prefix="/admin"` registers `/admin`. Tests use `/admin/`; Flask redirects `/admin/` → `/admin` (308) unless `strict_slashes=False`. Add `admin_bp = Blueprint("admin", __name__, url_prefix="/admin", strict_slashes=False)` — do the same for `dri_bp` and `member_bp` — so both `/admin` and `/admin/` return 200.
+> Keep `strict_slashes=False` on every `@bp.get("")` rule. It is **not** a `Blueprint()` keyword argument — Flask 3.1.3 raises `TypeError: Blueprint.__init__() got an unexpected keyword argument 'strict_slashes'`. With it on the rule, both `/admin` and `/admin/` return 200 and `url_for("admin.home")` stays `/admin`.
 
 - [ ] **Step 6: Write `app/blueprints/admin/groups.py`**
 
