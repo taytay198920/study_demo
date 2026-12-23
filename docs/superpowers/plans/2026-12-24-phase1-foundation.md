@@ -674,6 +674,12 @@ def test_password_problems_rejects_weak_values():
 
 def test_password_problems_accepts_strong_value():
     assert password_problems("Str0ng-pass", employee_id="12345", name_en="Loren") == []
+
+
+def test_password_problems_rejects_overlong_value():
+    problems = password_problems("a" * 129, employee_id="12345", name_en="Loren")
+    assert any("128 characters or fewer" in p for p in problems)
+    assert password_problems("a" * 128, employee_id="12345", name_en="Loren") == []
 ```
 
 - [ ] **Step 2: Run the tests to verify they fail**
@@ -779,6 +785,7 @@ CUSTOM_QUESTION_SENTINEL = "__custom__"
 
 DEFAULT_PASSWORD = "0000"
 PASSWORD_MIN_LENGTH = 6
+PASSWORD_MAX_LENGTH = 128
 ANSWER_MIN_LENGTH = 2
 ```
 
@@ -831,7 +838,7 @@ import re
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from app.utils.labels import DEFAULT_PASSWORD, PASSWORD_MIN_LENGTH
+from app.utils.labels import DEFAULT_PASSWORD, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH
 
 _HASH_METHOD = "pbkdf2:sha256"
 _SALT_LENGTH = 16
@@ -874,6 +881,8 @@ def password_problems(
     value = raw or ""
     if len(value) < PASSWORD_MIN_LENGTH:
         problems.append(f"Password must be at least {PASSWORD_MIN_LENGTH} characters.")
+    if len(value) > PASSWORD_MAX_LENGTH:
+        problems.append(f"Password must be {PASSWORD_MAX_LENGTH} characters or fewer.")
     if value == DEFAULT_PASSWORD:
         problems.append("Password must not be the default password 0000.")
     if employee_id and value.lower() == str(employee_id).strip().lower():
@@ -2862,7 +2871,7 @@ from flask_wtf import FlaskForm
 from wtforms import PasswordField, SelectField, StringField, SubmitField
 from wtforms.validators import DataRequired, EqualTo, Length, Optional
 
-from app.utils.labels import ANSWER_MIN_LENGTH, CUSTOM_QUESTION_SENTINEL, PASSWORD_MIN_LENGTH, SECURITY_QUESTIONS
+from app.utils.labels import ANSWER_MIN_LENGTH, CUSTOM_QUESTION_SENTINEL, SECURITY_QUESTIONS
 
 
 def security_question_choices() -> list[tuple[str, str]]:
@@ -2872,7 +2881,10 @@ def security_question_choices() -> list[tuple[str, str]]:
 class ChangeRequiredForm(FlaskForm):
     new_password = PasswordField(
         "New Password",
-        validators=[DataRequired(), Length(min=PASSWORD_MIN_LENGTH, max=128)],
+        # Length policy lives in services.security.password_problems. A Length()
+        # validator here would pre-empt it with a generic WTForms message and hide
+        # the specific rules ("must not be the default password 0000", ...).
+        validators=[DataRequired()],
         render_kw={"class": "form-control", "autocomplete": "new-password"},
     )
     confirm_password = PasswordField(
@@ -2916,7 +2928,10 @@ class ForgotResetForm(FlaskForm):
     )
     new_password = PasswordField(
         "New Password",
-        validators=[DataRequired(), Length(min=PASSWORD_MIN_LENGTH, max=128)],
+        # Length policy lives in services.security.password_problems. A Length()
+        # validator here would pre-empt it with a generic WTForms message and hide
+        # the specific rules ("must not be the default password 0000", ...).
+        validators=[DataRequired()],
         render_kw={"class": "form-control", "autocomplete": "new-password"},
     )
     confirm_password = PasswordField(
@@ -3342,12 +3357,14 @@ def test_admin_nav_matches_spec_after_admin_pages_exist(client, logged):
 
 
 def test_every_navbar_link_resolves(app, client, logged):
-    user = logged(role=Role.ADMIN, name_en="Admin", employee_id="a2")
+    # Use a DRI here: at Task 7 none of the admin nav endpoints exist yet, so an
+    # admin's nav list is legitimately empty and the assertion would be vacuous.
+    dri = logged(role=Role.DRI, name_en="Tom", employee_id="a2")
     from app.utils.web import nav_items
 
     with app.test_request_context("/"):   # nav_items calls url_for()
-        items = nav_items(user)
-    assert items, "admin nav must not be empty"
+        items = nav_items(dri)
+    assert [item["endpoint"] for item in items] == ["dri.home"]  # Phase 2 adds the rest
     for item in items:
         resp = client.get(item["url"])
         assert resp.status_code != 404, item
@@ -3404,6 +3421,14 @@ def test_pagination_partial_renders(app):
             '{{ pagination(page=2, pages=5, endpoint="member.home") }}'
         )
     assert "Previous" in html and "Next" in html and "page=3" in html
+
+
+def test_profile_page_renders_for_every_role(client, logged):
+    user = logged(role=Role.MEMBER, name_en="Amy Lin", employee_id="m5")
+    resp = client.get("/profile")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert "Amy Lin" in html and user.employee_id in html
 
 
 def test_403_page_uses_shell_for_authenticated_user(client, logged):
@@ -3730,9 +3755,10 @@ from app.utils.labels import ROLE_LABELS
 from app.utils.timeutil import fmt_dt
 
 
-@profile_bp.get("")
+@profile_bp.get("", strict_slashes=False)
 @login_required
 def index():
+    user = current_user._get_current_object()  # never store the LocalProxy
     dri = None
     if current_user.group and current_user.group.dri_id and current_user.group.dri_id != current_user.id:
         dri = current_user.group.dri
@@ -3867,6 +3893,8 @@ git commit -m "feat: add Bootstrap shell, role-aware navbar, partials and role h
 ```
 
 ---
+
+> **Password policy ownership (found while executing Task 8).** Do not put a `Length(min=6, max=128)` validator on any `new_password` field. WTForms runs first and flashes a generic "Field must be between 6 and 128 characters long.", which hides the specific rules in `services.security.password_problems` (not `0000`, not your employee ID, not your English name). Forms validate only `DataRequired()`; `password_problems` owns the whole policy including the 128-character maximum. `tests/test_profile.py::test_change_password_rejects_default_value` fails if the rule is duplicated in the form.
 
 ## Task 8: Avatar service and the profile module
 
@@ -4269,7 +4297,7 @@ from wtforms import PasswordField, SelectField, StringField, SubmitField
 from wtforms.validators import DataRequired, EqualTo, Length, Optional
 
 from app.forms.auth import security_question_choices
-from app.utils.labels import ANSWER_MIN_LENGTH, PASSWORD_MIN_LENGTH
+from app.utils.labels import ANSWER_MIN_LENGTH
 
 
 class ProfileForm(FlaskForm):
@@ -4299,7 +4327,10 @@ class PasswordChangeForm(FlaskForm):
     )
     new_password = PasswordField(
         "New Password",
-        validators=[DataRequired(), Length(min=PASSWORD_MIN_LENGTH, max=128)],
+        # Length policy lives in services.security.password_problems. A Length()
+        # validator here would pre-empt it with a generic WTForms message and hide
+        # the specific rules ("must not be the default password 0000", ...).
+        validators=[DataRequired()],
         render_kw={"class": "form-control", "autocomplete": "new-password"},
     )
     confirm_password = PasswordField(
