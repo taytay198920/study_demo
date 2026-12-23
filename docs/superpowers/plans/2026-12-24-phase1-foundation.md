@@ -500,7 +500,9 @@ def create_app(config_name: str = "dev", overrides: Mapping[str, Any] | None = N
     login_manager.init_app(app)
     csrf.init_app(app)
 
-    import app.models  # noqa: F401  (registers mappers for Alembic/create_all)
+    # NOTE: use a relative import. `import app.models` would rebind the local name
+    # `app` to the package module and shadow the Flask instance created above.
+    from . import models  # noqa: F401  (registers mappers for Alembic/create_all)
 
     _register_blueprints(app)
     return app
