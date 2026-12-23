@@ -4879,19 +4879,27 @@ def admin_client(client, make_user, db_session):
     return client
 
 
-@pytest.fixture()
-def member_client(client, make_user, db_session):
+def test_group_routes_require_admin(client, make_user, db_session):
+    """One shared test client cannot hold two identities at once.
+
+    login() redirects an already-authenticated session straight home without
+    checking credentials (see test_authenticated_user_is_redirected_away_from_login),
+    so switch identities explicitly: log in, assert, log out, log in as the other role.
+    """
+    make_user(employee_id="a1", name_en="Admin", role=Role.ADMIN,
+              password="secret123", must_change_password=False)
     make_user(employee_id="m1", name_en="Amy", role=Role.MEMBER,
               password="secret123", must_change_password=False)
     db_session.commit()
-    client.post("/auth/login", data={"employee_id": "m1", "password": "secret123"})
-    return client
 
-
-def test_group_routes_require_admin(admin_client, member_client):
+    client.post("/auth/login", data={"employee_id": "a1", "password": "secret123"})
     for url in ("/admin/groups", "/admin/groups/new"):
-        assert admin_client.get(url).status_code == 200
-        assert member_client.get(url).status_code == 403
+        assert client.get(url).status_code == 200, url
+
+    client.post("/auth/logout")
+    client.post("/auth/login", data={"employee_id": "m1", "password": "secret123"})
+    for url in ("/admin/groups", "/admin/groups/new"):
+        assert client.get(url).status_code == 403, url
 
 
 def test_navbar_shows_groups_link_once_registered(admin_client):

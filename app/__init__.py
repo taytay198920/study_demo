@@ -57,10 +57,12 @@ def _configure_logging(app: Flask) -> None:
 
 
 def _register_blueprints(app: Flask) -> None:
+    from .blueprints.admin import admin_bp
     from .blueprints.auth import auth_bp
+    from .blueprints.dri import dri_bp
     from .blueprints.health import health_bp
+    from .blueprints.member import member_bp
     from .blueprints.profile import profile_bp
-    from .blueprints.roles import admin_bp, dri_bp, member_bp
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)

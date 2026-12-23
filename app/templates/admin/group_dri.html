@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "partials/_avatar.html" import avatar %}
+{% block title %}Assign DRI{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-7">
+    <div class="card shadow-sm">
+      <div class="card-header bg-body">Assign DRI — {{ group.name }}</div>
+      <div class="card-body">
+        <p class="text-secondary small mb-3">
+          Current DRI:
+          {% if group.dri %}<strong>{{ group.dri.name_en }}</strong>
+          {% else %}<span class="badge text-bg-secondary">Unassigned</span>{% endif %}
+          · Assigning a member promotes them to DRI; the previous DRI becomes a member.
+        </p>
+        {% if not candidates %}
+          <div class="alert alert-warning mb-0">No eligible users. Create a member for this group first.</div>
+        {% else %}
+        <form method="post" novalidate>
+          {{ form.hidden_tag() }}
+          <div class="mb-3">
+            {{ form.dri_id.label(class="form-label") }}
+            {{ form.dri_id(class="form-select") }}
+          </div>
+          <div class="d-flex gap-2">
+            {{ form.submit() }}
+            <a class="btn btn-outline-secondary" href="{{ url_for('admin.groups') }}">Cancel</a>
+          </div>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
