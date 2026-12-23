@@ -21,7 +21,7 @@
 | 邮件/IM 通知 | 无任何外发消息 |
 | 登录失败节流/锁定 | 用户明确要求不做 |
 | `.numbers` 用例导入 | 导入仅支持 Excel/CSV（`.numbers` 只用于报告导出模板） |
-| 一人多组 | 一个用户只属于一个测试组 |
+| 一人同时多组 | 一个用户同一时间只属于一个测试组；但支持「移出 → 未分组池 → 被另一组 DRI 加入」的串行流转，历史数据完整保留（见 M11） |
 | 生产级 WSGI（waitress/gunicorn）与 launchd 自启 | 未安装 waitress，v1 用 `flask run`；硬化放 Phase 5 |
 | 多语言/i18n 框架 | UI 固定英文，不引入 Babel |
 | 全局用例库/跨轮复用 | 用例按任务（轮次）快照存储 |
@@ -119,12 +119,13 @@ study_demo/
 | name_en | String(64) | 英文名，not null |
 | password_hash | String(255) | werkzeug pbkdf2:sha256 |
 | role | String(16) | `admin` / `dri` / `member`，not null，default `member` |
-| group_id | Integer | FK → groups.id，nullable（admin 可为空） |
+| group_id | Integer | FK → groups.id，nullable（admin 可为空；成员被 DRI 移出组后也为空 = 进入「未分组池」） |
 | avatar_path | String(255) | 相对 `uploads/avatars/` 的文件名，nullable |
 | security_question | String(255) | 密保问题文本（预设或自定义），nullable |
 | security_answer_hash | String(255) | 归一化后答案的哈希，nullable |
 | must_change_password | Boolean | default True（新建/重置后为 True） |
 | password_changed_at | DateTime | nullable |
+| token_version | Integer | not null, default 0；会话/Remember me 失效计数（改密、重置密码、软删除、角色变更时 +1） |
 | is_active | Boolean | default True；Flask-Login 用；软删除后置 False |
 | deleted_at | DateTime | nullable，非空即「已软删除」 |
 | created_at / updated_at / last_login_at | DateTime | 自动维护 / nullable |
@@ -248,6 +249,11 @@ Completed  : completed 数 = 总数 且 总数 > 0
 
 **作用域规则（DRI）**：`group_id == current_user.group_id` 且 `groups.dri_id == current_user.id`。若某组 DRI 被更换，旧 DRI 立即失去该组管理权（每次请求实时判定，不缓存）。
 
+**成员转组后的数据可见性（重要）**：Dashboard、成员详情下钻、历史执行记录的成员范围一律**按 `tasks.group_id` 判定**，而不是按 `users.group_id`。因此成员被移出或转到其他组后：
+- 旧组 DRI 仍能在旧任务的看板与历史里看到该成员当时的记录（该成员行显示 `Moved out` 徽标，只读）；
+- 新组 DRI 只看到该成员加入新组后新分配的记录；
+- 成员本人在 `/my-tasks` 的 History 里始终能看到自己**全部**历史记录（跨组不丢失）。
+
 **守卫实现**：`app/utils/decorators.py` 提供 `@roles_required("admin")`、`@dri_or_admin`、`@task_scope_required`（校验 task 所属组），越权返回统一 403 页面并写审计。
 
 ---
@@ -257,32 +263,35 @@ Completed  : completed 数 = 总数 且 总数 > 0
 ### M0 认证与账号安全
 
 **登录**
-- 路由 `GET/POST /auth/login`；字段：Employee ID（工号）、Password、Remember me（可选）。
+- 路由 `GET/POST /auth/login`；字段：Employee ID（工号）、Password、**Remember me（复选框，默认不勾选）**。
 - 校验：`employee_id` 精确匹配 + `deleted_at IS NULL` + `is_active`；`check_password_hash`。
 - 错误提示统一为 `Invalid employee ID or password`（不区分「账号不存在」与「密码错」）。
-- 成功后写 `last_login_at`，`session.permanent` 依 remember me（8h / 30d）。
+- 成功后写 `last_login_at`，并调用 `login_user(user, remember=remember_me)`。
+- **会话时长（Remember me）**
+  - 勾选：`session.permanent=True` + `PERMANENT_SESSION_LIFETIME=30 天`，同时下发 Flask-Login remember cookie（`REMEMBER_COOKIE_DURATION=30 天`、`REMEMBER_COOKIE_HTTPONLY=True`、`REMEMBER_COOKIE_SAMESITE="Lax"`），关闭浏览器后仍保持登录。
+  - 不勾选：`session.permanent=False`（浏览器会话级 Cookie，关浏览器即失效），另加**应用层闲置超时**：`before_request` 校验 `session["last_activity"]`，超过 `IDLE_TIMEOUT=8 小时` 则登出并跳登录页（提示 `Session expired due to inactivity.`）；每次请求更新 `session["last_activity"]`（**只写 session，不写库**，避免每请求一次 DB 写）。
+  - `PERMANENT_SESSION_LIFETIME=30 天` 仅对勾选 Remember me 的 permanent session 生效；`IDLE_TIMEOUT` 对两种登录都生效（勾选后若 8 小时无活动仍需重新登录，但 remember cookie 会自动重新建立会话——即「记住我」= 免输密码，不等于免闲置超时）。
+  - Dashboard 的「最后活动时间」取 `max(assignments.completed_at, assignments.assigned_at)`，与登录会话无关。
+- **会话失效机制（`token_version`）**：`User.get_id()` 返回 `f"{id}-{token_version}"`，`user_loader` 解析并比对数据库中的 `token_version`；不一致即视为未登录（session 与 remember cookie 同时失效）。以下操作会 `token_version += 1`：自助改密、admin 重置密码、密保重置、软删除、角色变更。
 - **不做登录失败节流/锁定**（用户明确要求）。
 - 登录后跳转按角色：admin → `/admin/`，dri → `/dri/`，member → `/member/`。
 
 **强制改密 + 设置密保（首次登录 / 管理员重置后）**
 - 触发条件：`must_change_password == True`。除 `/auth/change-required`、`/auth/logout`、`/profile/*`（只读）外，所有路由由 `before_request` 钩子重定向到该页。
-- 页面表单（单页完成）：New Password、Confirm Password、Security Question（下拉预设 8 条 + `Custom…` 选项，选 Custom 时出现问题输入框）、Security Answer。
+- 页面表单（单页完成）：New Password、Confirm Password、Security Question（下拉预设 **5 条** + `Custom…` 选项，选 Custom 时出现问题输入框）、Security Answer。
 - 密码规则：长度 ≥ 6，且不得等于 `0000` / 工号 / 英文名；两次输入一致。
 - 答案归一化：`strip()` → 内部连续空白折叠为单空格 → `lower()`；用 `generate_password_hash` 存 `security_answer_hash`。页面提示 `Answers are case-insensitive.`
 - 提交成功：`must_change_password=False`、`password_changed_at=now`、写审计 `password.change_required_completed`。
 
-**预设密保问题（英文 UI，共 8 条 + 自定义）**
+**预设密保问题（英文 UI，5 条 + 自定义）**
 1. What was the name of your first school?
 2. What is your favorite color?
-3. What is your mother's maiden name?
-4. What city were you born in?
-5. What was your first job title?
-6. What is the name of your first pet?
-7. What is your favorite movie?
-8. What was the model of your first computer?
-9. `Custom…` — 选择后出现问题输入框，用户自拟问题（≤255 字符）
+3. What city were you born in?
+4. What is the name of your first pet?
+5. What is your favorite movie?
+6. `Custom…` — 选择后出现问题输入框，用户自拟问题（必填，≤255 字符）
 
-> 刻意排除与工号/英文名强相关的问题，避免答案可从公开信息推出。
+> 预设项按用户确认精简为上述 5 条；常量定义在 `app/utils/labels.py` 的 `SECURITY_QUESTIONS`（英文文案 + 稳定 key），DB 存**问题文本**而非 key，便于将来增删预设不影响老数据。
 
 **忘记密码（密保自助重置）**
 - 路由 `GET/POST /auth/forgot-password`，两步（同一页面两个 step，或两条路由）：
@@ -312,7 +321,7 @@ Completed  : completed 数 = 总数 且 总数 > 0
 
 - **列表**：头像、工号、英文名、角色徽标、所属组、状态（Active / Inactive / Deleted）、创建时间、Last login；搜索（工号前缀 + 英文名子串，大小写无关）、筛选（角色 / 组 / 状态）、分页 20/页、排序（工号 / 创建时间）。默认隐藏软删除用户，`Show deleted` 开关可查看与恢复。
 - **新建用户**：Employee ID（必填、唯一、≤32）、English Name（必填、≤64）、Role（member/dri/admin）、Group（member/dri 必填，admin 可空）、Avatar（可选）。**密码固定初始化为 `0000`**（哈希存储），`must_change_password=True`，页面创建成功后展示一次性提示：`Initial password is 0000. The user must change it at first login.`
-- **编辑用户**：可改 English Name、Role、Group、Active；工号只读（改工号等于换人，走删除+新建）。角色/组变更时做一致性校验：设为 `dri` 时提示是否同时指派为某组 DRI；把某组现任 DRI 降级/移组时提示先更换该组 DRI（阻止产生「组无 DRI 但仍有进行中任务」的悬挂状态 → 允许但给 warning）。
+- **编辑用户**：可改 English Name、Role、Group、Active；工号只读（改工号等于换人，走删除+新建）。角色/组变更时做一致性校验：设为 `dri` 时提示是否同时指派为某组 DRI；把某组现任 DRI 降级/移组时提示先更换该组 DRI（允许操作但给 warning）。**改组（含置为未分组）只改 `users.group_id`，不影响任何历史 `tasks`/`test_cases`/`assignments`，历史记录按 §5「成员转组后的数据可见性」规则继续对原组 DRI 可见。**
 - **重置密码**：二次确认 → 密码回 `0000`、`must_change_password=True`；保留其密保问题与答案不变；写审计。
 - **删除用户 = 软删除**（已确认）：
   - 二次确认弹窗，展示该用户的历史数据量（assignment 条数、涉及任务数）与文案：`This user will be deactivated. Historical test records are kept.`
@@ -428,7 +437,7 @@ Completed  : completed 数 = 总数 且 总数 > 0
 
 - **轮次选择**：顶部任务下拉（默认 = 本组最近的 `in_progress` 任务；可切到 `completed`/`archived` 做历史查看）+ 组选择（admin 才可见）。
 - **汇总卡片**：Total cases、Assigned、Unassigned、Completed（%）、Pass rate（pass/已出结果数）、Fail、Blocked、N/A、Overdue（未完成且已过 due date）。
-- **成员状态表**（核心需求）：头像、工号、英文名、**状态徽标 `Unassigned` / `In Progress` / `Completed`**、进度条（`completed/total` + %）、工时进度（`Σ完成预估 / Σ分配预估`）、Pass/Fail/Blocked/NA 计数、未分配数、最后活动时间（`max(completed_at, assigned_at)`）、逾期高亮（任务逾期且该成员未完成 → 行标红边）。
+- **成员状态表**（核心需求）：头像、工号、英文名、**状态徽标 `Unassigned` / `In Progress` / `Completed`**、进度条（`completed/total` + %）、工时进度（`Σ完成预估 / Σ分配预估`）、Pass/Fail/Blocked/NA 计数、未分配数、最后活动时间（`max(completed_at, assigned_at)`）、逾期高亮（任务逾期且该成员未完成 → 行标红边）；成员若已转出本组显示 `Moved out` 灰徽标、已软删除显示 `Deleted` 灰徽标（两者只读，默认隐藏，`Include moved/deleted` 开关可显示）。
   - 排序：状态（未完成优先）→ 进度升序 → 工号；支持点表头排序。
   - **点击成员行 → `/dri/dashboard/<task_id>/member/<user_id>`**：只显示**该成员在该轮任务**被分配的用例（含结果、Radar/Notes、时间戳、状态），支持筛选与分页，只读（DRI 可代改结果，写审计）。面包屑可返回。
 - **历史用例执行记录**：`/dri/history` —— 跨任务查询本组成员的执行记录，筛选（成员 / 任务 / 结果 / 日期区间），分页，列含任务标题、用例摘要、结果、Radar/Notes、完成时间；可导出当前筛选结果为 CSV。
@@ -480,13 +489,36 @@ Completed  : completed 数 = 总数 且 总数 > 0
   - dri：导航 = `Home` · `Members` · `Tasks` · `Dashboard` · `History` · `Reports`
   - member：导航 = `Home`（留白页）· `My Tasks`
   - 当前页导航项高亮（`aria-current="page"`）；未读/逾期任务在 `Home` 上显示数字徽标。
-- **DRI 组员管理页 `/dri/members`**：本组成员列表（头像、工号、英文名、状态、当前任务数、完成度）+ `Add Member`（从「未分组的 active 用户」中选择，或请求 admin 新建）+ `Remove`（二次确认；把该成员 `group_id` 置空而非删除账号，其未完成任务需先改派/取消分配，否则阻止并提示）。
+- **DRI 组员管理页 `/dri/members`**：本组成员列表（头像、工号、英文名、状态、当前任务数、完成度、`Moved in on` 日期）+ `Add Member`（从「未分组池」中选择，或提示联系 admin 新建账号）+ `Remove`（二次确认，详见 M11）。
 - **通用**：flash 消息（success/danger/warning/info，Bootstrap alert，可关闭）、统一 403/404/500 错误页、空状态提示（英文）、面包屑、分页组件（partial 复用）、表格响应式（`table-responsive`）。
 - **无障碍与细节**：表单 `label` 关联、错误 `aria-invalid` + `invalid-feedback`、按钮 loading 态、`fetch()` 失败可重试、所有页面 `<html lang="en">`。
 
-### M11 组员管理（DRI）与首页留白的关系
+### M11 组员管理（DRI）：跨组流转与历史保留
 
-组员管理属于 M10 中描述的 `/dri/members`；它是「测试组人员增删模块」的实现载体：显示当前所有组员、添加组员（关联已有账号到本组）、移除组员（解除关联）。**不创建账号**（创建账号是 admin 的 M2 职责）——DRI 只能把 admin 已创建的、未分组的用户加入本组；若无人可选，页面提示 `No unassigned users available. Please contact the administrator.`
+组员管理页 `/dri/members` 是「测试组人员增删模块」的实现载体：显示当前所有组员、添加组员、移除组员。**DRI 不创建账号**（建号是 admin 的 M2 职责）。
+
+**归属模型**：`users.group_id` 单值 → 一个用户同一时间只属于一个测试组；`group_id IS NULL` 即处于**未分组池**（unassigned pool）。
+
+**添加组员（Add Member）**
+- 候选 = 未分组池中 `is_active=True`、`deleted_at IS NULL`、`role=member` 的用户（admin 用户不出现在候选中；其他组的 DRI 不可被直接拉入，需 admin 先调整）。
+- 列表显示头像、工号、英文名、上次登录；支持搜索；可一次多选批量加入。
+- 落库：`group_id = 本组`、`updated_at = now`；写审计 `group.member_added`（记录 from `NULL` → group）。
+- 空池时提示 `No unassigned users available. Please contact the administrator.`
+
+**移除组员（Remove）**
+- 二次确认弹窗，显示该成员在本组的历史数据量（涉及任务数、assignment 条数）与文案：`Removing a member only clears the group link. The account stays active and all historical test records are kept.`
+- 未完成分配处理（弹窗内单选，默认第一项）：
+  1. `Reassign unfinished cases to…`（下拉选本组其他成员；转移其 `pending`/`in_progress` 的 assignment，已录结果随用例保留并提示）
+  2. `Set unfinished cases to unassigned`（删除其 `pending`/`in_progress` 的 assignment 行；**已完成记录保留**）
+- 落库：`group_id = NULL`（进入未分组池，账号仍 active，可自行登录，看到 member 留白首页 + `/my-tasks` 里的历史记录）、处理未完成分配、写审计 `group.member_removed`。
+- 该成员被移出后**不再出现在本组成员列表**，但仍出现在旧任务的看板/历史中（`Moved out` 徽标，只读）。
+
+**跨组流转（已确认）**：A 组 DRI `Remove` → 用户进入未分组池 → B 组 DRI 在 `Add Member` 中把该用户加入 B 组。全过程账号不被删除、密码与密保不变、**历史测试任务与执行结果完整保留**；转组不影响任何已存在的 `tasks` / `test_cases` / `assignments` 数据（这些表只按 `task.group_id` 归属，不随用户当前组变动）。
+
+**约束**
+- DRI 不能移除自己（更换 DRI 是 admin 的 M1 职责）；不能移除任何 `admin` 用户；不能跨组移除其他组的成员（只能从未分组池添加，不能直接从别组抢人）。
+- 移除本组唯一 DRI 的情况不存在（DRI 不在自己的成员列表操作范围内；更换 DRI 是 admin 的 M1 职责）。
+- 成员转组无需 admin 介入，但 admin 在 M2 也可直接改任何用户的 `Group`（同样保留历史，写审计 `user.group_changed`）。
 
 ---
 
@@ -505,7 +537,7 @@ Completed  : completed 数 = 总数 且 总数 > 0
 **安全**
 - 密码：`generate_password_hash(..., method="pbkdf2:sha256", salt_length=16)`；初始密码 `0000` 只以哈希形式存在。
 - 全站 CSRF（Flask-WTF `CSRFProtect`），JSON 端点校验 `X-CSRFToken`。
-- 会话 Cookie：`SESSION_COOKIE_HTTPONLY=True`、`SAMESITE=Lax`；生产（局域网 HTTPS 时）再加 `SECURE=True`。
+- 会话 Cookie：`SESSION_COOKIE_HTTPONLY=True`、`SAMESITE=Lax`；生产（局域网 HTTPS 时）再加 `SECURE=True`。Remember me cookie 同样 `HTTPONLY` + `SAMESITE=Lax`，有效期 30 天，并由 `token_version` 提供「改密即失效」能力（见 M0）。
 - 头像与导出文件：只允许白名单扩展名，头像重编码为 webp（消除图片内嵌脚本风险），下载一律 `as_attachment=True`，路径拼接用 `secure_filename` + 服务端生成的文件名，禁止用户控制路径。
 - SQL 全部走 ORM 参数绑定；模板输出默认转义，`Schedule Test` 等长文本不用 `|safe`。
 - 权限判定在每个路由入口执行（装饰器），不依赖前端隐藏。
@@ -538,13 +570,15 @@ Completed  : completed 数 = 总数 且 总数 > 0
 - `assigner`：LPT 均衡正确性（构造工时差异大的用例集，断言最大最小差 ≤ 单个最大用例工时）；无 estimate 用例的中位数回退；`Only unassigned` 与 `Include assigned` 两种模式；候选集只含本组 active 用户（含 DRI 自己）；改派保留结果；取消分配删除行；空成员列表时报错文案。
 - `exporter`：`.numbers`（复制模板 → add_row → write → save → **回读断言**表头与逐列值、行数、`round(x,6)` 容差、None→空串、换行保留）；`.xlsx`（表头/冻结/筛选/结果配色）；`.csv`（BOM、CRLF、引号转义）；文件名 slug 与截断；空任务（0 用例）导出只有表头；未分配用例 Engineer/Result 为空。
 - `stats`：三态推导（Unassigned/In Progress/Completed）边界（0 分配、部分完成、全完成）；双口径进度；Pass rate 分母只算已出结果的用例；逾期判定（due_date 与今天，时区按 `Asia/Shanghai`）。
-- `security`：答案归一化（大小写/多空格/首尾空白等价）；哈希校验；密码规则校验；软删除后工号可复用（部分唯一索引）。
+- `security`：答案归一化（大小写/多空格/首尾空白等价）；哈希校验；密码规则校验；软删除后工号可复用（部分唯一索引）；`token_version` 递增后旧 session 与旧 remember cookie 均失效。
+- `membership`（组员流转）：移出组员 → `group_id` 置空 + 未完成分配按所选策略处理 + 已完成记录保留；另一组 DRI 从未分组池加入成功；旧组看板仍显示该成员 `Moved out` 行且数据不变；成员本人 History 跨组完整；DRI 不能跨组移除他人组员。
 - `avatars`：非法格式拒绝、超大拒绝、缩放后为 256×256 webp、旧文件清理。
 
 **路由/权限测试**
 - 权限矩阵表驱动测试：对每条受保护路由 × 4 种身份（匿名、member、dri、admin）断言 200/302/403，覆盖跨组越权（dri 访问他组任务 → 403）。
 - 关键流程端到端：登录 → 强制改密 + 设密保 → 建组 → 指派 DRI → 建用户（默认 0000）→ 新用户首登改密 → 导入 `testcases.csv` 建任务 → 打标签 → 自动分配 → 成员录结果（含 Fail 必填校验）→ Submit → Dashboard 三态与进度 → 导出 `.numbers` 并回读校验 → admin 软删用户 → 恢复。
 - 忘记密码流程：正确答案重置成功、错误答案失败、未设密保走不通。
+- Remember me：勾选后 cookie 存在且 30 天有效；不勾选为会话级；改密后旧 remember cookie 访问被拒（跳登录）。
 - CSRF：POST 缺 token → 400。
 
 **不做的测试**：不测 Bootstrap 前端渲染细节；不做浏览器端到端（无 Playwright）；性能只做导入/导出的粗粒度计时断言（宽松阈值）。
@@ -579,7 +613,7 @@ Completed  : completed 数 = 总数 且 总数 > 0
 | D10 | 依赖已装 Pillow / Flask-Migrate / pytest；未装 waitress → v1 用 `flask run` | 用户确认 |
 | D11 | 登录名 = 工号（Employee ID） | 假设，未被反对 |
 | D12 | `Fail` 提交时必填 Radar ID 或说明（草稿保存不强制） | 假设，未被反对 |
-| D13 | 一人只属一个测试组；admin 全局只读可见所有组 | 假设，未被反对 |
+| D13 | 一人同一时间只属一个测试组；DRI 可把成员移出到「未分组池」，另一组 DRI 可将其加入；转组不删账号、历史测试任务与结果完整保留；admin 全局只读可见所有组 | 用户确认 |
 | D14 | `TSTT estimate time` 单位 = 分钟（Numeric(8,2)） | 假设，未被反对 |
 | D15 | 报告 `Engineer` 列 = 执行人英文名 `name_en` | 假设，未被反对 |
 | D16 | 导出默认 `.numbers`（模板填充），同时提供 `.xlsx` / `.csv` | 假设，未被反对 |
@@ -589,6 +623,10 @@ Completed  : completed 数 = 总数 且 总数 > 0
 | D20 | `groups.dri_id` 唯一 DRI；指派新 DRI 时原 DRI 降级为 member | 设计选择 |
 | D21 | 删除测试组：组内存在任何成员或任务即阻止，需先迁移/归档 | 设计选择 |
 | D22 | member 首页 v1 留白（欢迎卡 + Coming soon 占位） | 用户原始需求 |
+| D23 | 登录页提供 Remember me：勾选 30 天（session + remember cookie），不勾选为浏览器会话级、闲置 8 小时超时 | 用户确认 |
+| D24 | 预设密保问题精简为 5 条 + Custom（first school / favorite color / city born in / first pet / favorite movie） | 用户确认 |
+| D25 | 引入 `users.token_version` 与 `get_id() = "{id}-{token_version}"`：改密/重置/软删/角色变更即刻失效所有会话与 remember cookie | 设计选择 |
+| D26 | Dashboard 与历史的成员范围按 `tasks.group_id` 判定（非 `users.group_id`），转出成员显示 `Moved out` 只读徽标 | 设计选择 |
 
 ---
 
@@ -603,6 +641,7 @@ Completed  : completed 数 = 总数 且 总数 > 0
 | `Schedule Test` 超长文本（样本 250+ 字符，实际可能更长） | 列表页撑破、xlsx 行高异常 | 存 Text；列表截断 + 展开；xlsx `wrap_text` + 固定列宽；上限 20000 字符 |
 | SQLite 并发写（多人同时录结果） | `database is locked` | WAL + busy_timeout + 短事务 + 行级更新；失败前端自动重试一次 |
 | 软删除用户的历史 assignment 展示 | 看板出现「已删除」成员 | 展示时用 `with_deleted` 查询并加 `Deleted` 徽标；看板默认只显示 active 成员，`Include deleted` 开关查看历史 |
+| Remember me 30 天长效会话（共用电脑场景） | 账号被他人继续使用 | 改密/重置/软删/角色变更立即 `token_version+1` 使其失效；登录页默认不勾选并提示 `Only check this on your own device`；登出清 cookie |
 | 密保答案弱（如 `red`） | 账号被他人重置 | 答案最小长度 2；提示用户设置不易猜测的答案；admin 可强制重置；内部工具接受此风险 |
 | 未装 waitress，用 dev server 长期跑 | 稳定性/性能不足 | v1 明确定位为内部试用；README 标注；P5 补 waitress + launchd |
 
