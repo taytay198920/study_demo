@@ -57,9 +57,37 @@ def _configure_logging(app: Flask) -> None:
 
 
 def _register_blueprints(app: Flask) -> None:
+    from .blueprints.auth import auth_bp
     from .blueprints.health import health_bp
+    from .blueprints.roles import admin_bp, dri_bp, member_bp
 
     app.register_blueprint(health_bp)
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(admin_bp)
+    app.register_blueprint(dri_bp)
+    app.register_blueprint(member_bp)
+
+
+def _register_error_handlers(app: Flask) -> None:
+    from flask import render_template
+
+    @app.errorhandler(403)
+    def forbidden(_error):
+        return render_template("errors/403.html"), 403
+
+    @app.errorhandler(404)
+    def not_found(_error):
+        return render_template("errors/404.html"), 404
+
+    @app.errorhandler(500)
+    def server_error(_error):
+        return render_template("errors/500.html"), 500
+
+
+def _register_template_globals(app: Flask) -> None:
+    from .utils.web import home_url
+
+    app.jinja_env.globals["home_url"] = home_url
 
 
 def create_app(config_name: str = "dev", overrides: Mapping[str, Any] | None = None) -> Flask:
@@ -84,5 +112,7 @@ def create_app(config_name: str = "dev", overrides: Mapping[str, Any] | None = N
 
     from . import models  # noqa: F401  (registers mappers for Alembic/create_all)
 
+    _register_template_globals(app)
     _register_blueprints(app)
+    _register_error_handlers(app)
     return app

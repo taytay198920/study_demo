@@ -17,6 +17,17 @@ def app(tmp_path):
             "REPORT_TEMPLATE_PATH": tmp_path / "assets" / "report_template.numbers",
         },
     )
+    # Flask-Login caches the resolved user on `g` (flask_login/utils.py:_get_user),
+    # and `g` belongs to the *app* context, not the request context. This fixture
+    # keeps one app context open for the whole test, so nested test-client requests
+    # would otherwise all see the first user that was loaded. Clearing the cache on
+    # every request keeps `current_user` honest. Test-support code only.
+    from flask import g
+
+    @application.before_request
+    def _reset_flask_login_cache():
+        g.pop("_login_user", None)
+
     with application.app_context():
         _db.create_all()
         yield application
