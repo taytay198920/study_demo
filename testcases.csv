@@ -1,0 +1,4 @@
+,Unit,Cable/Dongle,Category,USB port,Schedule Test,TSTT estimate time
+1,X123a:BIO,/,Docking Station,USB-C/TB #1,r234434(X123a:BIO <WGT Peri USB-C/TB #1><Dooking Station>CalDigit Thunderbolt Station 5 Plus TS5 Plus (TBT5-TS5Plus)[BR][FL7112]|PS5512]|FL5801][ASM3142][GL3231S|[ASM2074}[CM6646|[AQC113S}{EPRHEPR AVS}(PD-Source 28V5A}),99
+2,X123a:FIO,A214,Card Reader,USB-C #2,"r123332(X123a:BIO ‹WGT Perl USB-C N2><Card Reader>Lexar Professional CFexpress Type B USB 32 Gen 2x2 Reader
+(LRW550U)[ASM2364) - USB-C/USB3_20)",81
