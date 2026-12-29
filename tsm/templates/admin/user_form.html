@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Edit user' if user else 'New user' }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ 'Edit ' ~ user.display_name if user else 'New user' }}</h1></div></div>
+<div class="card" style="max-width:620px"><div class="card-body">
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="field"><span>Employee ID (login name)</span>
+      <input type="text" name="employee_id" value="{{ user.employee_id if user else form.get('employee_id','') }}" {{ 'readonly' if user }} required>
+    </label>
+    <label class="field"><span>Full name</span>
+      <input type="text" name="name" value="{{ user.name if user else form.get('name','') }}" required>
+    </label>
+    <label class="field"><span>Role</span>
+      <select name="role">
+        {% for r in ('member','lead','admin') %}
+          <option value="{{ r }}" {{ 'selected' if (user.role if user else form.get('role','member')) == r }}>{{ r|role_label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="field"><span>Test group</span>
+      <select name="group_id">
+        <option value="">— none —</option>
+        {% for g in groups %}<option value="{{ g.id }}" {{ 'selected' if user and user.group_id == g.id }}>{{ g.name }}</option>{% endfor %}
+      </select>
+    </label>
+    {% if not user %}
+    <label class="field"><span>Initial password (default <span class="mono">{{ default_password }}</span>)</span>
+      <input type="text" name="password" value="{{ default_password }}">
+    </label>
+    {% endif %}
+    <div class="actions">
+      <button class="btn primary" type="submit">Save</button>
+      <a class="btn" href="{{ url_for('admin.users') }}">Cancel</a>
+    </div>
+  </form>
+</div></div>
+{% endblock %}

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · TSM</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+<div class="login-shell">
+  <div class="login-card">
+    <h1>Test Management System</h1>
+    <p class="sub">Sign in with your employee ID.</p>
+    {% include 'partials/_flash.html' %}
+    <form method="post" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="field"><span>Employee ID</span>
+        <input type="text" name="employee_id" value="{{ employee_id }}" autocomplete="username" required autofocus>
+      </label>
+      <label class="field"><span>Password</span>
+        <input type="password" name="password" autocomplete="current-password" required>
+      </label>
+      <label class="field small" style="display:flex;gap:8px;align-items:center">
+        <input type="checkbox" name="remember" value="1" style="width:auto"> Keep me signed in for 14 days
+      </label>
+      <button class="btn primary" type="submit" style="width:100%;justify-content:center">Sign in</button>
+    </form>
+  </div>
+</div>
+</body>
+</html>

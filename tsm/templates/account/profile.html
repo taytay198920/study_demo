@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block title %}My profile{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>My profile</h1><p class="sub">Update your display name or change your password.</p></div></div>
+<div class="grid cols-2">
+  <div class="card">
+    <h2>Profile</h2>
+    <div class="card-body">
+      <dl class="kv">
+        <dt>Employee ID</dt><dd>{{ current_user.employee_id }}</dd>
+        <dt>Role</dt><dd>{{ current_user.role|role_label }}</dd>
+        <dt>Group</dt><dd>{{ current_user.group.name if current_user.group else '—' }}</dd>
+        <dt>Last sign-in</dt><dd>{{ current_user.last_login_at|fmt_dt or '—' }}</dd>
+      </dl>
+      <form method="post" style="margin-top:16px">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="field"><span>Display name</span><input type="text" name="name" value="{{ current_user.name }}"></label>
+        <button class="btn primary" type="submit">Save</button>
+      </form>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Change password</h2>
+    <div class="card-body">
+      <form method="post" action="{{ url_for('account.change_password') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="field"><span>Current password</span><input type="password" name="current_password" required></label>
+        <label class="field"><span>New password (min {{ min_len }} chars, letters + digits)</span><input type="password" name="new_password" required></label>
+        <label class="field"><span>Confirm new password</span><input type="password" name="confirm_password" required></label>
+        <button class="btn primary" type="submit">Change password</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

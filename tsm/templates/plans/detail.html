@@ -1,0 +1,192 @@
+{% extends 'base.html' %}
+{% from 'partials/_progress.html' import bar %}
+{% block title %}{{ plan.title }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ plan.title }}</h1>
+    <p class="sub">
+      {{ plan.group.name if plan.group else '—' }} ·
+      <span class="badge {{ 'info' if plan.status == 'in_progress' }}">{{ plan.status|plan_status_label }}</span>
+      {% if plan.due_date %} · due <span class="badge {{ 'overdue' if plan.due_date < today and plan.status not in ('completed','archived') }}">{{ plan.due_date|fmt_date }}</span>{% endif %}
+      · created {{ plan.created_at|fmt_dt }}
+      {% for tag in plan.tags %}<span class="badge" style="background:{{ tag.color }}22;color:{{ tag.color }}">{{ tag.name }}</span>{% endfor %}
+    </p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('plans.dashboard', plan_id=plan.id) }}">Member dashboard</a>
+    <a class="btn primary" href="{{ url_for('plans.export', plan_id=plan.id, fmt='numbers') }}">Export .numbers</a>
+    <a class="btn" href="{{ url_for('plans.export', plan_id=plan.id, fmt='xlsx') }}">.xlsx</a>
+    <a class="btn" href="{{ url_for('plans.export', plan_id=plan.id, fmt='csv') }}">.csv</a>
+    {% if can_manage %}
+    <form method="post" action="{{ url_for('plans.set_status', plan_id=plan.id) }}" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <select name="status" style="width:auto">
+        {% for s in ('draft','in_progress','completed','archived') %}<option value="{{ s }}" {{ 'selected' if s == plan.status }}>{{ s|plan_status_label }}</option>{% endfor %}
+      </select>
+      <button class="btn sm" type="submit">Set status</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if plan.notes %}<div class="card"><div class="card-body small">{{ plan.notes }}</div></div>{% endif %}
+
+<div class="grid cols-4" style="margin-top:16px">
+  <div class="stat"><div class="label">Cases</div><div class="value">{{ summary.total }}</div><div class="hint">{{ summary.unassigned }} unassigned</div></div>
+  <div class="stat"><div class="label">Executed</div><div class="value">{{ summary.executed }}</div><div class="hint">{{ bar(summary.completed_pct, 'pass' if summary.completed_pct >= 100 else '') }}</div></div>
+  <div class="stat"><div class="label">Pass rate</div><div class="value">{{ summary.pass_rate }}%</div><div class="hint">{{ summary.pass }} pass / {{ summary.executed }} executed</div></div>
+  <div class="stat"><div class="label">Fail / Blocked / N-A</div><div class="value" style="font-size:20px">
+    <span style="color:var(--fail)">{{ summary.fail }}</span> / <span style="color:var(--blocked)">{{ summary.blocked }}</span> / <span class="muted">{{ summary.na }}</span></div>
+    <div class="hint">estimate {{ '%.0f'|format(summary.estimate_done) }} / {{ '%.0f'|format(summary.estimate_total) }} min</div></div>
+</div>
+
+{% if can_manage %}
+<div class="card">
+  <h2>Tags</h2>
+  <div class="card-body">
+    {% if all_tags %}
+    <form method="post" action="{{ url_for('plans.set_tags', plan_id=plan.id) }}" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% for tag in all_tags %}
+        <label class="small" style="display:inline-flex;gap:5px;align-items:center;margin-right:10px">
+          <input type="checkbox" name="tag_ids" value="{{ tag.id }}" style="width:auto"
+                 {{ 'checked' if tag in plan.tags }}>
+          <span class="badge" style="background:{{ tag.color }}22;color:{{ tag.color }}">{{ tag.name }}</span>
+        </label>
+      {% endfor %}
+      <button class="btn sm" type="submit">Save tags</button>
+      <a class="btn sm" href="{{ url_for('tags.index') }}">Manage tags</a>
+    </form>
+    {% else %}
+      <p class="small muted">No tags yet. <a href="{{ url_for('tags.index') }}">Create one</a> to group plans by product line, port or build.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Manage cases &amp; assignment</h2>
+  <div class="card-body grid cols-3">
+    <form method="post" action="{{ url_for('plans.add_cases', plan_id=plan.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="field"><span>Add from library ({{ case_count }} cases)</span>
+        <select name="mode">
+          <option value="all">All library cases</option>
+          <option value="category">Only one category…</option>
+          <option value="query">Matching a search…</option>
+        </select>
+      </label>
+      <label class="field"><span>Category</span>
+        <select name="category"><option value="">—</option>{% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select>
+      </label>
+      <label class="field"><span>Search text</span><input type="text" name="q" placeholder="unit / code / steps"></label>
+      <button class="btn" type="submit">Add cases</button>
+    </form>
+
+    <form method="post" action="{{ url_for('plans.import_into_plan', plan_id=plan.id) }}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="field"><span>Import new cases into this plan</span>
+        <input type="file" name="file" accept=".csv,.xlsx">
+      </label>
+      <p class="small muted">Creates library cases (de-duplicated) and adds them to this plan in one transaction.</p>
+      <button class="btn" type="submit">Import &amp; add</button>
+    </form>
+
+    <form method="post" action="{{ url_for('plans.auto_assign', plan_id=plan.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="field"><span>Auto-assign to</span></label>
+      <div style="max-height:130px;overflow:auto;border:1px solid var(--border-soft);border-radius:8px;padding:8px">
+        {% for m in members %}
+          <label class="small" style="display:flex;gap:6px;align-items:center">
+            <input type="checkbox" name="member_ids" value="{{ m.id }}" checked style="width:auto">
+            {{ m.name }} <span class="muted">{{ m.employee_id }} · {{ m.role|role_label }}</span>
+          </label>
+        {% else %}<p class="small muted">No active members in this group yet.</p>{% endfor %}
+      </div>
+      <label class="field" style="margin-top:10px"><span>Strategy</span>
+        <select name="strategy">
+          <option value="balanced">Balanced by estimate (LPT)</option>
+          <option value="round_robin">Round robin (equal counts)</option>
+        </select>
+      </label>
+      <label class="small" style="display:flex;gap:6px;align-items:center">
+        <input type="checkbox" name="only_unassigned" value="1" checked style="width:auto"> Only unassigned cases
+      </label>
+      <button class="btn primary" type="submit" style="margin-top:10px">Run assignment</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<div class="card" style="margin-top:16px">
+  <h2>Cases ({{ total }})</h2>
+  <form class="filters" method="get">
+    <input type="text" name="q" value="{{ filters.q }}" placeholder="Search code / unit / steps…">
+    <select name="result">
+      <option value="">Any result</option>
+      <option value="pending" {{ 'selected' if filters.result == 'pending' }}>Pending</option>
+      <option value="pass" {{ 'selected' if filters.result == 'pass' }}>Pass</option>
+      <option value="fail" {{ 'selected' if filters.result == 'fail' }}>Fail</option>
+      <option value="blocked" {{ 'selected' if filters.result == 'blocked' }}>Blocked</option>
+      <option value="na" {{ 'selected' if filters.result == 'na' }}>N/A</option>
+    </select>
+    <select name="assignee">
+      <option value="0">Any engineer</option>
+      <option value="-1" {{ 'selected' if filters.assignee == -1 }}>Unassigned</option>
+      {% for m in members %}<option value="{{ m.id }}" {{ 'selected' if filters.assignee == m.id }}>{{ m.name }}</option>{% endfor %}
+    </select>
+    <button class="btn" type="submit">Filter</button>
+    <span class="spacer"></span>
+    <a class="btn sm" href="{{ url_for('plans.detail', plan_id=plan.id) }}">Reset</a>
+  </form>
+
+  {% if items %}
+  <table class="data">
+    <thead><tr>
+      <th class="num">#</th><th>Case</th><th>Unit</th><th>Category</th><th>Port</th>
+      <th>Schedule test</th><th class="num">Est.</th><th>Engineer</th><th>Result</th><th class="num">Executed</th>
+    </tr></thead>
+    <tbody>
+    {% for item in items %}
+      <tr>
+        <td class="num">{{ (page - 1) * per_page + loop.index }}</td>
+        <td class="mono"><a href="{{ url_for('execute.item_detail', item_id=item.id) }}">{{ item.case.code }}</a></td>
+        <td>{{ item.case.unit }}</td>
+        <td>{{ item.case.category }}</td>
+        <td>{{ item.case.usb_port }}</td>
+        <td class="cell-steps truncate" title="{{ item.case.steps }}">{{ item.case.summary }}</td>
+        <td class="num">{{ '%g'|format(item.case.estimate_minutes) }}</td>
+        <td>
+          {% if can_manage %}
+          <form method="post" action="{{ url_for('plans.assign_item', plan_id=plan.id, item_id=item.id) }}" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <select name="assignee_id" class="js-assign" data-item="{{ item.id }}" style="min-width:130px">
+              <option value="">Unassigned</option>
+              {% for m in members %}<option value="{{ m.id }}" {{ 'selected' if item.assignee_id == m.id }}>{{ m.name }}</option>{% endfor %}
+            </select>
+          </form>
+          {% else %}{{ item.assignee.name if item.assignee else '—' }}{% endif %}
+        </td>
+        <td>{% if item.result %}<span class="badge {{ item.result }}">{{ item.result|result_label }}</span>{% else %}<span class="badge pending">Pending</span>{% endif %}</td>
+        <td class="num small muted">{{ item.executed_at|fmt_dt or '—' }}</td>
+      </tr>
+      {% if item.notes %}<tr><td></td><td colspan="9" class="small muted">Notes: {{ item.notes }}</td></tr>{% endif %}
+    {% endfor %}
+    </tbody>
+  </table>
+  {% set base_url = url_for('plans.detail', plan_id=plan.id) %}
+  {% include 'partials/_pagination.html' %}
+  {% else %}
+    <div class="empty"><div class="big">No cases in this plan yet</div><div>Use “Add from library” or import a CSV above.</div></div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  // Inline reassignment: submit the form as soon as the select changes.
+  document.addEventListener('change', function (e) {
+    const sel = e.target.closest('select.js-assign');
+    if (sel) sel.closest('form').submit();
+  });
+</script>
+{% endblock %}

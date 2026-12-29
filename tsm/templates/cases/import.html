@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% from 'partials/_empty.html' import empty %}
+{% block title %}Import cases{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Import test cases</h1><p class="sub">CSV or XLSX. Headers are matched loosely: <span class="mono">Unit · Cable/Dongle · Category · USB port · Schedule Test · TSTT estimate time</span></p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('cases.index') }}">Back to library</a></div>
+</div>
+
+<div class="card"><div class="card-body">
+  <form method="post" enctype="multipart/form-data" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="file" name="file" accept=".csv,.xlsx,.txt" required style="max-width:420px">
+    <button class="btn" type="submit" name="preview" value="1">Preview only</button>
+    <button class="btn primary" type="submit">Validate &amp; import</button>
+  </form>
+  <p class="small muted" style="margin:12px 0 0">
+    A leading unnamed index column is ignored. Rows are de-duplicated against the library by content fingerprint.
+    If any row fails validation nothing is imported.
+  </p>
+</div></div>
+
+{% if preview %}
+{% set parsed = preview.parsed %}
+<div class="card">
+  <h2>Preview · {{ filename }}</h2>
+  <div class="card-body">
+    <div class="grid cols-4">
+      <div class="stat"><div class="label">Rows parsed</div><div class="value">{{ parsed.rows|length }}</div></div>
+      <div class="stat"><div class="label">Row errors</div><div class="value" style="color:{{ 'var(--fail)' if parsed.errors else 'var(--pass)' }}">{{ parsed.errors|length }}</div></div>
+      <div class="stat"><div class="label">Empty rows skipped</div><div class="value">{{ parsed.skipped_empty }}</div></div>
+      <div class="stat"><div class="label">Unmapped columns</div><div class="value">{{ parsed.unmapped|length }}</div><div class="hint">{{ parsed.unmapped|join(', ') }}</div></div>
+    </div>
+    <p class="small muted" style="margin-top:14px">
+      Column mapping:
+      {% for header, field in parsed.mapping.items() %}<span class="badge info">{{ header }} → {{ field }}</span>{% endfor %}
+    </p>
+  </div>
+  {% if parsed.errors %}
+  <table class="data">
+    <thead><tr><th>Row</th><th>Field</th><th>Problem</th></tr></thead>
+    <tbody>{% for e in parsed.errors[:200] %}<tr><td class="num">{{ e.line }}</td><td class="mono">{{ e.field }}</td><td>{{ e.message }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+  {% if preview.sample %}
+  <table class="data">
+    <thead><tr><th class="num">#</th><th>Unit</th><th>Category</th><th>USB port</th><th>Cable/Dongle</th><th>Schedule test</th><th class="num">Est.</th></tr></thead>
+    <tbody>
+    {% for row in preview.sample %}
+      <tr>
+        <td class="num">{{ row._line }}</td><td>{{ row.unit }}</td><td>{{ row.category }}</td>
+        <td>{{ row.usb_port }}</td><td>{{ row.cable_dongle or '/' }}</td>
+        <td class="cell-steps truncate">{{ row.steps }}</td><td class="num">{{ '%g'|format(row.estimate_minutes) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if outcome %}
+<div class="card"><h2>Import result</h2><div class="card-body">
+  <div class="grid cols-3">
+    <div class="stat"><div class="label">Created</div><div class="value" style="color:var(--pass)">{{ outcome.created|length }}</div></div>
+    <div class="stat"><div class="label">Duplicates skipped</div><div class="value">{{ outcome.skipped_duplicates }}</div></div>
+    <div class="stat"><div class="label">First / last code</div><div class="value mono" style="font-size:16px">
+      {{ outcome.created[0].code if outcome.created else '—' }}{% if outcome.created|length > 1 %} → {{ outcome.created[-1].code }}{% endif %}
+    </div></div>
+  </div>
+  <p style="margin-top:14px"><a class="btn primary" href="{{ url_for('cases.index') }}">Open the case library</a></p>
+</div></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% block title %}Admin{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Admin console</h1><p class="sub">Accounts, groups, audit trail and database health.</p></div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('admin.users') }}">Users</a>
+    <a class="btn" href="{{ url_for('admin.groups') }}">Groups</a>
+    <a class="btn" href="{{ url_for('admin.audit') }}">Audit log</a>
+    <a class="btn" href="{{ url_for('admin.system') }}">System</a>
+  </div>
+</div>
+<div class="grid cols-4">
+  <div class="stat"><div class="label">Users</div><div class="value">{{ totals.active }}<span class="muted" style="font-size:14px">/{{ totals.users }}</span></div><div class="hint">active / total</div></div>
+  <div class="stat"><div class="label">Groups</div><div class="value">{{ totals.groups }}</div></div>
+  <div class="stat"><div class="label">Case library</div><div class="value">{{ totals.cases }}</div><div class="hint">{{ totals.items }} plan items</div></div>
+  <div class="stat"><div class="label">Results recorded</div><div class="value">{{ totals.executed }}</div><div class="hint">of {{ totals.items }} items</div></div>
+</div>
+<div class="card" style="margin-top:16px"><h2>SQLite status</h2><div class="card-body">
+  <dl class="kv">
+    <dt>journal_mode</dt><dd>{{ sqlite.journal_mode }}</dd>
+    <dt>busy_timeout</dt><dd>{{ sqlite.busy_timeout }} ms</dd>
+    <dt>synchronous</dt><dd>{{ sqlite.synchronous }} (0=OFF 1=FULL 2=FULL 3=OFF; NORMAL=1)</dd>
+    <dt>foreign_keys</dt><dd>{{ sqlite.foreign_keys }}</dd>
+    <dt>sqlite_version</dt><dd>{{ sqlite.sqlite_version }}</dd>
+  </dl>
+  <p class="small muted" style="margin-top:12px">WAL + busy_timeout is what lets ~200 engineers submit results concurrently; see <span class="mono">scripts/bench_concurrency.py</span>.</p>
+</div></div>
+{% endblock %}

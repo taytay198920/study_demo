@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% from 'partials/_progress.html' import bar %}
+{% block title %}Test plans{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Test plans</h1><p class="sub">One plan = one test round for a group.</p></div>
+  <div class="actions">
+    {% if current_user.role in ('admin', 'lead') %}<a class="btn primary" href="{{ url_for('plans.new') }}">New plan</a>{% endif %}
+  </div>
+</div>
+<div class="card">
+  <form class="filters" method="get">
+    <select name="status">
+      <option value="">All statuses</option>
+      {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == status }}>{{ s|plan_status_label }}</option>{% endfor %}
+    </select>
+    <select name="tag">
+      <option value="0">Any tag</option>
+      {% for t in all_tags %}<option value="{{ t.id }}" {{ 'selected' if t.id == tag_id }}>{{ t.name }}</option>{% endfor %}
+    </select>
+    <button class="btn" type="submit">Filter</button>
+    {% if status or tag_id %}<a class="btn" href="{{ url_for('plans.index') }}">Reset</a>{% endif %}
+  </form>
+  {% if plans %}
+  <table class="data">
+    <thead><tr><th>Title</th><th>Tags</th><th>Group</th><th>Status</th><th class="num">Due</th><th class="num">Cases</th><th class="num">Unassigned</th><th style="width:200px">Progress</th><th class="num">Fail</th><th>Created</th></tr></thead>
+    <tbody>
+    {% for plan in plans %}{% set row = by_id.get(plan.id) %}
+      <tr>
+        <td><a href="{{ url_for('plans.detail', plan_id=plan.id) }}"><b>{{ plan.title }}</b></a></td>
+        <td>{% for tag in plan.tags %}<span class="badge" style="background:{{ tag.color }}22;color:{{ tag.color }}">{{ tag.name }}</span>{% endfor %}</td>
+        <td>{{ plan.group.name if plan.group else '—' }}</td>
+        <td><span class="badge {{ 'info' if plan.status == 'in_progress' }}">{{ plan.status|plan_status_label }}</span></td>
+        <td class="num">{% if plan.due_date %}<span class="badge {{ 'overdue' if row and row.overdue }}">{{ plan.due_date|fmt_date }}</span>{% else %}—{% endif %}</td>
+        <td class="num">{{ row.total if row else 0 }}</td>
+        <td class="num">{{ (row.unassigned if row else 0) or '—' }}</td>
+        <td>{{ bar(row.pct if row else 0, 'pass' if row and row.pct >= 100 else '', (row.executed if row else 0) ~ '/' ~ (row.total if row else 0)) }}</td>
+        <td class="num">{{ (row.fail if row else 0) or '—' }}</td>
+        <td class="small muted">{{ plan.created_at|fmt_dt }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty"><div class="big">No plans</div><div>Create a plan, then add cases from the library or import a file.</div></div>{% endif %}
+</div>
+{% endblock %}

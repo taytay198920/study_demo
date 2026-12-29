@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block title %}System{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>System</h1><p class="sub">Live SQLite PRAGMAs and per-plan health.</p></div></div>
+<div class="grid cols-2">
+  <div class="card"><h2>SQLite</h2><div class="card-body"><dl class="kv">
+    <dt>journal_mode</dt><dd>{{ sqlite.journal_mode }}</dd>
+    <dt>busy_timeout</dt><dd>{{ sqlite.busy_timeout }} ms</dd>
+    <dt>synchronous</dt><dd>{{ sqlite.synchronous }}</dd>
+    <dt>foreign_keys</dt><dd>{{ sqlite.foreign_keys }}</dd>
+    <dt>sqlite_version</dt><dd>{{ sqlite.sqlite_version }}</dd>
+  </dl></div></div>
+  <div class="card"><h2>Concurrency notes</h2><div class="card-body small">
+    <ul style="margin:0;padding-left:18px;line-height:1.8">
+      <li>WAL: readers never block the single writer.</li>
+      <li>busy_timeout: a losing writer waits instead of erroring.</li>
+      <li>synchronous=NORMAL: WAL commits avoid a full fsync.</li>
+      <li>Result submit = one row UPDATE guarded by <span class="mono">version</span>.</li>
+      <li>Bulk imports are the only long transactions; the API retries on BUSY.</li>
+    </ul>
+  </div></div>
+</div>
+<div class="card"><h2>Plan health (latest 10)</h2>
+  <table class="data">
+    <thead><tr><th>Plan</th><th>Status</th><th class="num">Cases</th><th class="num">Executed</th><th class="num">Pass</th><th class="num">Fail</th><th class="num">Blocked</th><th class="num">Est. min</th></tr></thead>
+    <tbody>
+    {% for row in plans %}
+      <tr><td><a href="{{ url_for('plans.detail', plan_id=row.plan.id) }}">{{ row.plan.title }}</a></td>
+        <td><span class="badge">{{ row.plan.status|plan_status_label }}</span></td>
+        <td class="num">{{ row.total }}</td><td class="num">{{ row.executed }}</td><td class="num">{{ row.pass }}</td>
+        <td class="num">{{ row.fail }}</td><td class="num">{{ row.blocked }}</td><td class="num">{{ '%.0f'|format(row.estimate_total) }}</td></tr>
+    {% else %}<tr><td colspan="8" class="empty">No plans.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

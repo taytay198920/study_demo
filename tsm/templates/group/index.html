@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% from 'partials/_progress.html' import bar %}
+{% block title %}My group{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ group.name if group else 'Group' }}</h1>
+    <p class="sub">{% if group %}{{ group.description or 'No description' }} · {{ members|length }} member(s){% else %}Pick a group to manage.{% endif %}</p>
+  </div>
+  <div class="actions">
+    {% if current_user.role == 'admin' and all_groups %}
+    <form method="get" class="inline-form">
+      <select name="group_id" onchange="this.form.submit()">
+        {% for g in all_groups %}<option value="{{ g.id }}" {{ 'selected' if group and g.id == group.id }}>{{ g.name }}</option>{% endfor %}
+      </select>
+    </form>
+    {% endif %}
+    {% if current_user.role in ('admin','lead') %}<a class="btn" href="{{ url_for('tags.index') }}">Tags</a>{% endif %}
+  </div>
+</div>
+
+{% if group %}
+<div class="grid cols-2">
+  <div class="card">
+    <h2>Members</h2>
+    <table class="data">
+      <thead><tr><th>Engineer</th><th>Role</th><th class="num">Cases</th><th style="width:150px">Done</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for m in members %}
+        {% set w = workload.get(m.id, {'total': 0, 'done': 0}) %}
+        <tr>
+          <td><b>{{ m.name }}</b><div class="small muted mono">{{ m.employee_id }}{% if not m.is_active %} · disabled{% endif %}</div></td>
+          <td><span class="badge {{ 'info' if m.role != 'member' }}">{{ m.role|role_label }}</span>
+              {% if group.lead_id == m.id %}<span class="badge">lead</span>{% endif %}</td>
+          <td class="num">{{ w.total }}</td>
+          <td>{{ bar((w.done * 100 / w.total) if w.total else 0, 'pass', w.done ~ '/' ~ w.total) }}</td>
+          <td>{% if not m.is_active %}<span class="badge">Disabled</span>
+              {% elif w.total == 0 %}<span class="badge">No cases</span>
+              {% elif w.done >= w.total %}<span class="badge pass">Completed</span>
+              {% elif w.done %}<span class="badge info">In progress</span>
+              {% else %}<span class="badge blocked">Not started</span>{% endif %}</td>
+          <td>
+            {% if m.id != current_user.id %}
+            <form method="post" action="{{ url_for('group.remove_member', user_id=m.id) }}" style="margin:0"
+                  onsubmit="return confirm('Move {{ m.name }} to the unassigned pool?')">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="group_id" value="{{ group.id }}">
+              <button class="btn sm danger" type="submit">Remove</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}<tr><td colspan="6" class="empty">No members in this group.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Unassigned pool ({{ pool|length }})</h2>
+    <div class="card-body">
+      {% if pool %}
+      <form method="post" action="{{ url_for('group.add_member') }}" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="group_id" value="{{ group.id }}">
+        <select name="user_id" style="max-width:320px">
+          {% for u in pool %}<option value="{{ u.id }}">{{ u.name }} ({{ u.employee_id }}) · {{ u.role|role_label }}</option>{% endfor %}
+        </select>
+        <button class="btn primary" type="submit">Add to group</button>
+      </form>
+      <p class="small muted" style="margin-top:12px">
+        Engineers with no group land here. Removing a member keeps every result they already recorded.
+      </p>
+      {% else %}
+        <div class="empty"><div class="big">Pool is empty</div><div>Every active account already belongs to a group.</div></div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="card"><div class="empty"><div class="big">No group selected</div><div>Ask an administrator to create a group and assign you as its lead.</div></div></div>
+{% endif %}
+{% endblock %}

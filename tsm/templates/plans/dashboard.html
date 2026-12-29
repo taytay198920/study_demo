@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+{% from 'partials/_progress.html' import bar %}
+{% block title %}{{ plan.title }} · dashboard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ plan.title }}</h1>
+    <p class="sub">{{ plan.group.name if plan.group else '—' }} · <span class="badge {{ 'info' if plan.status == 'in_progress' }}">{{ plan.status|plan_status_label }}</span>
+    {% if plan.due_date %} · due <span class="badge {{ 'overdue' if plan.due_date < today and plan.status not in ('completed','archived') }}">{{ plan.due_date|fmt_date }}</span>{% endif %}</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('plans.detail', plan_id=plan.id) }}">Case list</a>
+    <a class="btn" href="{{ url_for('plans.export', plan_id=plan.id, fmt='numbers') }}">Export .numbers</a>
+  </div>
+</div>
+
+<div class="grid cols-4">
+  <div class="stat"><div class="label">Total cases</div><div class="value">{{ summary.total }}</div><div class="hint">{{ summary.assigned }} assigned · {{ summary.unassigned }} unassigned</div></div>
+  <div class="stat"><div class="label">Completed</div><div class="value">{{ summary.completed_pct }}%</div><div class="hint">{{ summary.executed }} / {{ summary.total }}</div></div>
+  <div class="stat"><div class="label">Pass rate</div><div class="value">{{ summary.pass_rate }}%</div><div class="hint">{{ summary.pass }} of {{ summary.executed }} executed</div></div>
+  <div class="stat"><div class="label">Estimate progress</div><div class="value">{{ summary.estimate_pct }}%</div><div class="hint">{{ '%.0f'|format(summary.estimate_done) }} / {{ '%.0f'|format(summary.estimate_total) }} min</div></div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h2>Member status</h2>
+  {% if rows %}
+  <table class="data">
+    <thead><tr>
+      <th>Engineer</th><th>Status</th><th class="num">Total</th><th class="num">Executed</th><th class="num">Pending</th>
+      <th style="width:200px">Progress</th><th class="num">Pass</th><th class="num">Fail</th><th class="num">Blocked</th><th class="num">N/A</th>
+      <th class="num">Est. min</th><th>Last activity</th>
+    </tr></thead>
+    <tbody>
+    {% for row in rows %}
+      <tr>
+        <td><b>{{ row.name }}</b><div class="small muted">{{ row.employee_id }} · {{ row.role|role_label }}{% if not row.is_active %} · disabled{% endif %}</div>
+          <a class="small" href="{{ url_for('plans.detail', plan_id=plan.id, assignee=row.user_id) }}">view cases</a></td>
+        <td>
+          {% if row.status == 'completed' %}<span class="badge pass">Completed</span>
+          {% elif row.status == 'in_progress' %}<span class="badge info">In progress</span>
+          {% elif row.status == 'not_started' %}<span class="badge blocked">Not started</span>
+          {% elif row.status == 'no_items' %}<span class="badge">No cases</span>
+          {% else %}<span class="badge">Unassigned</span>{% endif %}
+        </td>
+        <td class="num">{{ row.total }}</td>
+        <td class="num">{{ row.executed }}</td>
+        <td class="num">{{ row.pending or '—' }}</td>
+        <td>{{ bar(row.pct, 'pass' if row.status == 'completed' else '') }}</td>
+        <td class="num">{{ row.pass or '—' }}</td>
+        <td class="num" style="{{ 'color:var(--fail);font-weight:600' if row.fail }}">{{ row.fail or '—' }}</td>
+        <td class="num">{{ row.blocked or '—' }}</td>
+        <td class="num">{{ row.na or '—' }}</td>
+        <td class="num">{{ '%.0f'|format(row.estimate_done) }} / {{ '%.0f'|format(row.estimate_total) }}</td>
+        <td class="small muted">{{ row.last_activity|fmt_dt or '—' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty"><div class="big">Nobody has cases yet</div><div>Run auto-assign from the plan page.</div></div>{% endif %}
+</div>
+{% endblock %}

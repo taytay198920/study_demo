@@ -1,0 +1,6 @@
+{% macro bar(pct, klass='', label=None) -%}
+<div class="progress-row">
+  <div class="progress {{ klass }}"><span style="width: {{ [pct, 100]|min }}%"></span></div>
+  <span class="pct">{{ label if label is not none else (pct|string + '%') }}</span>
+</div>
+{%- endmacro %}

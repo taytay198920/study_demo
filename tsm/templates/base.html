@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Home{% endblock %} · TSM</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+{% if current_user.is_authenticated %}
+<header class="topnav">
+  <div class="brand">TSM <span>Test Management</span></div>
+  <nav>
+    <a href="{{ url_for('main.index') }}" class="{{ 'active' if request.endpoint == 'main.index' }}">Home</a>
+    <a href="{{ url_for('execute.my_work') }}" class="{{ 'active' if request.endpoint == 'execute.my_work' }}">My work</a>
+    <a href="{{ url_for('plans.index') }}" class="{{ 'active' if request.blueprint == 'plans' }}">Plans</a>
+    <a href="{{ url_for('cases.index') }}" class="{{ 'active' if request.blueprint == 'cases' }}">Cases</a>
+    <a href="{{ url_for('execute.history') }}" class="{{ 'active' if request.endpoint == 'execute.history' }}">History</a>
+    {% if current_user.role in ('admin', 'lead') %}
+      <a href="{{ url_for('group.index') }}" class="{{ 'active' if request.blueprint == 'group' }}">Group</a>
+      <a href="{{ url_for('tags.index') }}" class="{{ 'active' if request.blueprint == 'tags' }}">Tags</a>
+    {% endif %}
+    {% if current_user.role == 'admin' %}
+      <a href="{{ url_for('admin.index') }}" class="{{ 'active' if request.blueprint == 'admin' }}">Admin</a>
+    {% endif %}
+  </nav>
+  <div class="who">
+    <b><a href="{{ url_for('account.profile') }}" style="color:#fff">{{ current_user.name }}</a></b> · {{ current_user.role|role_label }}{% if current_user.group %} · {{ current_user.group.name }}{% endif %}
+  </div>
+  <form method="post" action="{{ url_for('auth.logout') }}" style="margin:0">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn sm" type="submit">Sign out</button>
+  </form>
+</header>
+{% endif %}
+
+<main class="wrap">
+  {% include 'partials/_flash.html' %}
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="foot">TSM · Python 3.13 / Flask / SQLite (WAL)</footer>
+<script>window.TSM_CSRF = "{{ csrf_token() if current_user.is_authenticated else '' }}";</script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

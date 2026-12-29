@@ -1,7 +1,0 @@
-{% macro empty_state(title, hint="", icon="inbox") %}
-<div class="empty-state">
-  <i class="bi bi-{{ icon }} fs-1 d-block mb-2" aria-hidden="true"></i>
-  <p class="fw-semibold mb-1">{{ title }}</p>
-  {% if hint %}<p class="small mb-0">{{ hint }}</p>{% endif %}
-</div>
-{% endmacro %}

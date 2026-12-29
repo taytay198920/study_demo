@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}{{ case.code }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1 class="mono">{{ case.code }}</h1><p class="sub">{{ case.category }} · {{ case.unit }}</p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('cases.index') }}">Back to library</a></div>
+</div>
+<div class="card"><div class="card-body">
+  <dl class="kv">
+    <dt>Unit</dt><dd>{{ case.unit }}</dd>
+    <dt>Category</dt><dd>{{ case.category }}</dd>
+    <dt>USB port</dt><dd>{{ case.usb_port }}</dd>
+    <dt>Cable / Dongle</dt><dd>{{ case.cable_dongle or '/' }}</dd>
+    <dt>Estimate</dt><dd>{{ '%g'|format(case.estimate_minutes) }} min</dd>
+    <dt>Source file</dt><dd>{{ case.source_file or '—' }}</dd>
+    <dt>Created</dt><dd>{{ case.created_at|fmt_dt }}</dd>
+  </dl>
+</div></div>
+<div class="card"><h2>Schedule test</h2><div class="card-body"><div class="cell-steps">{{ case.steps }}</div></div></div>
+{% endblock %}

@@ -1,28 +1,12 @@
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
 .venv/
-venv/
-
-# Flask / app runtime
+__pycache__/
+*.pyc
+.pytest_cache/
+.idea/
+.DS_Store
 instance/
+backups/
 uploads/
 *.db
-*.sqlite3
-*.log
-
-# Tooling caches
-.pytest_cache/
-.coverage
-htmlcov/
-.mypy_cache/
-.ruff_cache/
-
-# IDE / OS
-.idea/
-.vscode/
-.DS_Store
-
-# Local env
-.env
+*.db-wal
+*.db-shm

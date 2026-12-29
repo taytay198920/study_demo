@@ -1,0 +1,3 @@
+{% macro empty(title, hint='') -%}
+<div class="empty"><div class="big">{{ title }}</div>{% if hint %}<div>{{ hint }}</div>{% endif %}</div>
+{%- endmacro %}

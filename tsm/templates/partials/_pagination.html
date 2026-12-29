@@ -1,0 +1,8 @@
+{% if pages and pages > 1 %}
+{% set base = base_url if base_url is defined else url_for(endpoint) %}
+<div class="pager">
+  {% if page > 1 %}<a href="{{ base }}?{{ qs(page=page-1) }}">&lsaquo; Prev</a>{% endif %}
+  <span class="cur">Page {{ page }} of {{ pages }}</span>
+  {% if page < pages %}<a href="{{ base }}?{{ qs(page=page+1) }}">Next &rsaquo;</a>{% endif %}
+</div>
+{% endif %}

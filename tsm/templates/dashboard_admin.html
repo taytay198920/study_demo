@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% from 'partials/_progress.html' import bar %}
+{% block title %}Admin home{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Admin overview</h1><p class="sub">System-wide counters and every plan.</p></div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('admin.users') }}">Users</a>
+    <a class="btn" href="{{ url_for('admin.groups') }}">Groups</a>
+    <a class="btn" href="{{ url_for('admin.system') }}">System</a>
+    <a class="btn primary" href="{{ url_for('plans.new') }}">New plan</a>
+  </div>
+</div>
+
+<div class="grid cols-4">
+  <div class="stat"><div class="label">Users</div><div class="value">{{ totals.active }}<span class="muted" style="font-size:14px">/{{ totals.users }}</span></div><div class="hint">active / total</div></div>
+  <div class="stat"><div class="label">Groups</div><div class="value">{{ totals.groups }}</div><div class="hint">test groups</div></div>
+  <div class="stat"><div class="label">Case library</div><div class="value">{{ totals.cases }}</div><div class="hint">imported cases</div></div>
+  <div class="stat"><div class="label">Plans</div><div class="value">{{ totals.open_plans }}<span class="muted" style="font-size:14px">/{{ totals.plans }}</span></div><div class="hint">open / total</div></div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h2>All plans</h2>
+  {% if rows %}
+  <table class="data">
+    <thead><tr><th>Plan</th><th>Group</th><th>Status</th><th class="num">Due</th><th class="num">Cases</th><th class="num">Unassigned</th><th style="width:190px">Progress</th><th class="num">Fail</th><th></th></tr></thead>
+    <tbody>
+    {% for row in rows %}{% set plan = row.plan %}
+      <tr>
+        <td><a href="{{ url_for('plans.detail', plan_id=plan.id) }}"><b>{{ plan.title }}</b></a></td>
+        <td>{{ plan.group.name if plan.group else '—' }}</td>
+        <td><span class="badge {{ 'info' if plan.status == 'in_progress' }}">{{ plan.status|plan_status_label }}</span></td>
+        <td class="num">{% if plan.due_date %}<span class="badge {{ 'overdue' if row.overdue }}">{{ plan.due_date|fmt_date }}</span>{% else %}—{% endif %}</td>
+        <td class="num">{{ row.total }}</td>
+        <td class="num">{{ row.unassigned or '—' }}</td>
+        <td>{{ bar(row.pct, 'pass' if row.pct >= 100 else '', row.executed ~ '/' ~ row.total) }}</td>
+        <td class="num">{{ row.fail or '—' }}</td>
+        <td class="num"><a class="btn sm" href="{{ url_for('plans.dashboard', plan_id=plan.id) }}">Dashboard</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty"><div class="big">No plans yet</div></div>{% endif %}
+</div>
+{% endblock %}

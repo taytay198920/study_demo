@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+{% block title %}{{ item.case.code }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="mono">{{ item.case.code }}</h1>
+    <p class="sub">
+      <a href="{{ url_for('plans.detail', plan_id=plan.id) }}">{{ plan.title }}</a> ·
+      {{ item.case.category }} · {{ item.case.unit }} · {{ item.case.usb_port }} ·
+      {{ '%g'|format(item.case.estimate_minutes) }} min
+    </p>
+  </div>
+  <div class="actions">
+    {% if item.result %}<span class="badge {{ item.result }}">{{ item.result|result_label }}</span>
+    {% else %}<span class="badge pending">Pending</span>{% endif %}
+    <a class="btn" href="{{ url_for('execute.my_work') }}">Back to my work</a>
+  </div>
+</div>
+
+<div class="grid cols-2">
+  <div class="card">
+    <h2>Schedule test</h2>
+    <div class="card-body">
+      <div class="cell-steps">{{ item.case.steps }}</div>
+      <dl class="kv" style="margin-top:16px">
+        <dt>Cable / Dongle</dt><dd>{{ item.case.cable_dongle or '/' }}</dd>
+        <dt>Assigned to</dt><dd>{{ item.assignee.name if item.assignee else '— unassigned —' }}</dd>
+        <dt>Assigned at</dt><dd>{{ item.assigned_at|fmt_dt or '—' }}</dd>
+        <dt>Last executed</dt><dd>{{ item.executed_at|fmt_dt or '—' }}</dd>
+        <dt>Row version</dt><dd>{{ item.version }}</dd>
+      </dl>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Record result</h2>
+    <div class="card-body">
+      {% if can_edit %}
+      <form method="post" action="{{ url_for('execute.submit_result_form', item_id=item.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="field"><span>Result</span>
+          <select name="result">
+            <option value="">— clear result —</option>
+            {% for r in results %}<option value="{{ r }}" {{ 'selected' if item.result == r }}>{{ r|result_label }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="field"><span>Associated radars / notes <span class="muted">(required for Fail)</span></span>
+          <textarea name="notes" placeholder="Radar ID, symptom, build, cable used…">{{ item.notes or '' }}</textarea>
+        </label>
+        <div class="actions">
+          <button class="btn primary" type="submit">Save result</button>
+          <span class="small muted">Or use the dropdown on the My work page - it saves automatically.</span>
+        </div>
+      </form>
+      {% else %}
+        <p class="muted">This case is assigned to another engineer. Only they, the group test lead or an admin can record a result.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>History ({{ history|length }})</h2>
+  {% if history %}
+  <table class="data">
+    <thead><tr><th class="num">When</th><th>By</th><th>Change</th><th>Result</th><th>Notes</th><th>Source</th></tr></thead>
+    <tbody>
+    {% for log in history %}
+      <tr>
+        <td class="num small muted" style="white-space:nowrap">{{ log.created_at|fmt_dt }}</td>
+        <td>{{ log.actor_name }}</td>
+        <td class="small">
+          {% if log.previous_result %}<span class="badge {{ log.previous_result }}">{{ log.previous_result|result_label }}</span> → {% endif %}
+          {% if log.result %}<span class="badge {{ log.result }}">{{ log.result|result_label }}</span>{% else %}<span class="badge">cleared</span>{% endif %}
+        </td>
+        <td>{{ log.result|result_label or '—' }}</td>
+        <td class="small muted">{{ log.notes or '' }}</td>
+        <td class="mono small">{{ log.source }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty"><div class="big">No results recorded yet</div></div>{% endif %}
+</div>
+{% endblock %}

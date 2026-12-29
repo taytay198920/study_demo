@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block title %}Groups{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Test groups</h1><p class="sub">A group owns plans; its lead manages cases and assignment.</p></div></div>
+<div class="card"><h2>New group</h2><div class="card-body">
+  <form method="post" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="text" name="name" placeholder="Group name" required style="max-width:220px">
+    <input type="text" name="description" placeholder="Description (optional)" style="max-width:320px">
+    <select name="lead_id" style="max-width:220px"><option value="">— lead —</option>
+      {% for u in leads %}<option value="{{ u.id }}">{{ u.name }} ({{ u.employee_id }})</option>{% endfor %}
+    </select>
+    <button class="btn primary" type="submit">Create</button>
+  </form>
+</div></div>
+<div class="card"><h2>Existing groups</h2>
+  <table class="data">
+    <thead><tr><th>Name</th><th>Description</th><th class="num">Members</th><th>Lead</th><th></th></tr></thead>
+    <tbody>
+    {% for g in groups %}
+      <tr>
+        <td><b>{{ g.name }}</b></td>
+        <td class="small muted">{{ g.description or '—' }}</td>
+        <td class="num">{{ counts.get(g.id, 0) }}</td>
+        <td>
+          <form method="post" action="{{ url_for('admin.group_edit', group_id=g.id) }}" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="name" value="{{ g.name }}">
+            <input type="hidden" name="description" value="{{ g.description or '' }}">
+            <select name="lead_id" style="min-width:180px"><option value="">— none —</option>
+              {% for u in leads %}<option value="{{ u.id }}" {{ 'selected' if g.lead_id == u.id }}>{{ u.name }} ({{ u.employee_id }})</option>{% endfor %}
+            </select>
+            <button class="btn sm" type="submit">Save lead</button>
+          </form>
+        </td>
+        <td class="small muted">created {{ g.created_at|fmt_dt }}</td>
+      </tr>
+    {% else %}<tr><td colspan="5" class="empty">No groups yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

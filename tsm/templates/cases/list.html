@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% block title %}Case library{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Case library</h1><p class="sub">{{ total }} case(s) available to add to a plan.</p></div>
+  <div class="actions">
+    {% if current_user.role in ('admin', 'lead') %}
+      <a class="btn primary" href="{{ url_for('cases.import_cases') }}">Import CSV / XLSX</a>
+    {% endif %}
+    <a class="btn" href="{{ url_for('plans.index') }}">Plans</a>
+  </div>
+</div>
+
+<div class="card">
+  <form class="filters" method="get">
+    <input type="text" name="q" value="{{ q }}" placeholder="Search unit / port / steps…">
+    <select name="category">
+      <option value="">All categories</option>
+      {% for c in categories %}<option value="{{ c }}" {{ 'selected' if c == category }}>{{ c }}</option>{% endfor %}
+    </select>
+    <button class="btn" type="submit">Filter</button>
+    {% if q or category %}<a class="btn" href="{{ url_for('cases.index') }}">Reset</a>{% endif %}
+  </form>
+  {% if cases %}
+  <table class="data">
+    <thead><tr>
+      <th>Code</th><th>Unit</th><th>Category</th><th>USB port</th><th>Cable/Dongle</th>
+      <th>Schedule test</th><th class="num">Est. (min)</th>
+    </tr></thead>
+    <tbody>
+    {% for case in cases %}
+      <tr>
+        <td class="mono"><a href="{{ url_for('cases.detail', case_id=case.id) }}">{{ case.code }}</a></td>
+        <td>{{ case.unit }}</td>
+        <td>{{ case.category }}</td>
+        <td>{{ case.usb_port }}</td>
+        <td>{{ case.cable_dongle or '/' }}</td>
+        <td class="cell-steps truncate" title="{{ case.steps }}">{{ case.summary }}</td>
+        <td class="num">{{ '%g'|format(case.estimate_minutes) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% include 'partials/_pagination.html' %}
+  {% else %}
+    <div class="empty"><div class="big">No cases yet</div><div>Import your testcases.csv to build the library.</div></div>
+  {% endif %}
+</div>
+{% endblock %}
